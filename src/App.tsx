@@ -1,0 +1,368 @@
+import {
+  EmbeddedWorkbench,
+  useEmbeddedWorkbench,
+  useT,
+  type AppCatalogStatus,
+  type BridgeResult,
+  type Presentation,
+  type RouteTarget,
+  type WorkbenchHost,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { App as AntdApp, Button, ConfigProvider, Result, Spin } from 'antd'
+import enUS from 'antd/locale/en_US'
+import zhCN from 'antd/locale/zh_CN'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  createBrowserRouter,
+  createMemoryRouter,
+  Navigate,
+  RouterProvider,
+  useNavigate,
+  useParams,
+} from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import {
+  getOAuthClient,
+  LOGIN_CALLBACK,
+  POPUP_CALLBACK,
+  relayPopupCallback,
+} from './auth/zongrenAuth'
+import { useZongrenLocale } from './i18n/locale'
+import { ZongrenLayout } from './layouts/ZongrenLayout'
+import { ClientAppsPage } from './pages/ClientAppsPage'
+import { CustomersPage } from './pages/CustomersPage'
+import { OverviewPage } from './pages/OverviewPage'
+import { SessionsPage } from './pages/SessionsPage'
+import { buildZongrenCatalogPages, matchZongrenRoute } from './workbench/routes'
+
+const configuredBase: string = import.meta.env.VITE_BASE_PATH ?? import.meta.env.BASE_URL ?? '/'
+const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '/')
+
+function OidcCallbackView() {
+  const navigate = useNavigate()
+  const [errorMsg, setErrorMsg] = useState('')
+
+  useEffect(() => {
+    const client = getOAuthClient()
+    if (!client) {
+      void navigate('/overview', { replace: true })
+      return
+    }
+    client
+      .completeRedirect(window.location.href)
+      .then((res) => {
+        client.enableSilentRenewal()
+        void navigate(res.returnTo || '/overview', { replace: true })
+      })
+      .catch((err: unknown) =>
+        setErrorMsg(err instanceof Error ? err.message : 'OIDC callback error'),
+      )
+  }, [navigate])
+
+  if (errorMsg) {
+    return (
+      <Result
+        status="error"
+        title="OIDC Sign-In Failed"
+        subTitle={errorMsg}
+        extra={
+          <Button type="primary" onClick={() => void navigate('/overview', { replace: true })}>
+            Back
+          </Button>
+        }
+      />
+    )
+  }
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
+      <Spin />
+    </div>
+  )
+}
+
+function OidcPopupView() {
+  const { registrationId = '' } = useParams()
+  useEffect(() => {
+    relayPopupCallback(registrationId)
+  }, [registrationId])
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 80 }}>
+      <Spin />
+    </div>
+  )
+}
+
+function RequireZongrenStaffAuth({ children }: { readonly children: ReactNode }) {
+  const { loading, authorized, error, login } = useAuth()
+  const t = useT('common')
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
+        <Spin description={t('loadingWorkbench')} />
+      </div>
+    )
+  }
+  if (!authorized) {
+    return (
+      <Result
+        status="info"
+        title={t('platformTitle')}
+        subTitle={error || t('authRequiredDesc')}
+        extra={
+          <Button type="primary" size="large" onClick={() => void login()}>
+            {t('signInPortal')}
+          </Button>
+        }
+      />
+    )
+  }
+  return <>{children}</>
+}
+
+const businessRoutes = [
+  { path: 'overview', element: <OverviewPage /> },
+  { path: 'customers', element: <CustomersPage /> },
+  { path: 'client-apps', element: <ClientAppsPage /> },
+  { path: 'sessions', element: <SessionsPage /> },
+]
+
+const standaloneRoutes = [
+  { path: LOGIN_CALLBACK, element: <OidcCallbackView /> },
+  { path: POPUP_CALLBACK, element: <OidcPopupView /> },
+  {
+    path: '/',
+    element: (
+      <AuthProvider>
+        <RequireZongrenStaffAuth>
+          <ZongrenLayout />
+        </RequireZongrenStaffAuth>
+      </AuthProvider>
+    ),
+    children: [
+      { index: true, element: <Navigate to="/overview" replace /> },
+      { path: 'workbench', element: <Navigate to="/overview" replace /> },
+      ...businessRoutes,
+      { path: '*', element: <Navigate to="/overview" replace /> },
+    ],
+  },
+]
+
+type NavRequestFn = (
+  mode: 'push' | 'replace',
+  target: { readonly path: string; readonly search?: string },
+) => BridgeResult
+
+function WorkbenchNavigationForwarder({
+  navRef,
+}: {
+  readonly navRef: { current: NavRequestFn | null }
+}) {
+  const { requestNavigation } = useEmbeddedWorkbench()
+  useEffect(() => {
+    navRef.current = requestNavigation
+    return () => {
+      if (navRef.current === requestNavigation) {
+        navRef.current = null
+      }
+    }
+  }, [navRef, requestNavigation])
+  return null
+}
+
+function ZongrenWorkbenchBridge({
+  workbenchHost,
+  onPresent,
+  navRef,
+  children,
+}: {
+  readonly workbenchHost: WorkbenchHost
+  readonly onPresent: (
+    presentation: Presentation,
+    authorized: boolean,
+  ) => Promise<BridgeResult> | BridgeResult
+  readonly navRef: { current: NavRequestFn | null }
+  readonly children: ReactNode
+}) {
+  const { loading, authorized, error } = useAuth()
+  const { isEn } = useZongrenLocale()
+
+  const status: AppCatalogStatus = loading
+    ? 'authorizing'
+    : error
+      ? 'failed'
+      : authorized
+        ? 'ready'
+        : 'denied'
+
+  const pages = useMemo(() => {
+    if (status !== 'ready') return []
+    return buildZongrenCatalogPages(isEn)
+  }, [isEn, status])
+
+  const handlePresent = useCallback(
+    (presentation: Presentation) => onPresent(presentation, authorized),
+    [authorized, onPresent],
+  )
+
+  return (
+    <EmbeddedWorkbench
+      host={workbenchHost}
+      status={status}
+      pages={pages}
+      onPresent={handlePresent}
+    >
+      <WorkbenchNavigationForwarder navRef={navRef} />
+      {children}
+    </EmbeddedWorkbench>
+  )
+}
+
+export function App() {
+  const { isEn } = useZongrenLocale()
+  const [router, setRouter] = useState<
+    ReturnType<typeof createBrowserRouter> | ReturnType<typeof createMemoryRouter> | null
+  >(null)
+  const hostNavDepthRef = useRef(0)
+  const lastHostUrlRef = useRef('/__workbench/idle')
+  const activeTabKeyRef = useRef<string | undefined>(undefined)
+  const navRef = useRef<NavRequestFn | null>(null)
+
+  useEffect(() => {
+    let currentRouter:
+      | ReturnType<typeof createBrowserRouter>
+      | ReturnType<typeof createMemoryRouter>
+      | undefined
+    let unsubscribe: (() => void) | undefined
+    let active = true
+
+    queueMicrotask(() => {
+      if (!active) return
+      const workbenchHost = window.$wujie?.props?.workbenchHost
+      if (!workbenchHost) {
+        const currentPathname = window.location.pathname
+        const trimmedConfigured = basePath === '/' ? '' : basePath.replace(/\/$/, '')
+        const effectiveBase =
+          trimmedConfigured && currentPathname.startsWith(trimmedConfigured)
+            ? trimmedConfigured
+            : currentPathname === '/zongren' || currentPathname.startsWith('/zongren/')
+              ? '/zongren'
+              : '/'
+        currentRouter = createBrowserRouter(standaloneRoutes, { basename: effectiveBase })
+        setRouter(currentRouter)
+        return
+      }
+
+      const navigateFromHost = async (nextUrl: string) => {
+        if (!currentRouter) return
+        lastHostUrlRef.current = nextUrl
+        hostNavDepthRef.current += 1
+        try {
+          await currentRouter.navigate(nextUrl, { replace: true })
+        } finally {
+          hostNavDepthRef.current = Math.max(0, hostNavDepthRef.current - 1)
+        }
+      }
+
+      const memRouter = createMemoryRouter(
+        [
+          { path: LOGIN_CALLBACK, element: <OidcCallbackView /> },
+          { path: POPUP_CALLBACK, element: <OidcPopupView /> },
+          {
+            path: '/',
+            element: (
+              <AuthProvider>
+                <ZongrenWorkbenchBridge
+                  workbenchHost={workbenchHost}
+                  navRef={navRef}
+                  onPresent={async (presentation, authorized): Promise<BridgeResult> => {
+                    if (presentation.signal.aborted) {
+                      return { ok: false, code: 'SUPERSEDED' }
+                    }
+                    if (presentation.mode === 'suspend') {
+                      return { ok: true }
+                    }
+                    if (presentation.mode === 'close') {
+                      if (activeTabKeyRef.current === presentation.tabKey) {
+                        activeTabKeyRef.current = undefined
+                        await navigateFromHost('/__workbench/idle')
+                      }
+                      return { ok: true }
+                    }
+                    const rawPath = presentation.target.path
+                    const canonicalPath =
+                      rawPath === '/' || rawPath === '/workbench' ? '/overview' : rawPath
+                    const matched = matchZongrenRoute(canonicalPath)
+                    if (!matched) {
+                      return { ok: false, code: 'NOT_FOUND' }
+                    }
+                    if (!authorized) {
+                      return { ok: false, code: 'DENIED' }
+                    }
+                    activeTabKeyRef.current = presentation.tabKey
+                    await navigateFromHost(`${matched.pattern}${presentation.target.search}`)
+                    return { ok: true }
+                  }}
+                >
+                  <RequireZongrenStaffAuth>
+                    <ZongrenLayout />
+                  </RequireZongrenStaffAuth>
+                </ZongrenWorkbenchBridge>
+              </AuthProvider>
+            ),
+            children: [
+              { path: '__workbench/idle', element: null },
+              { path: 'workbench', element: <Navigate to="/overview" replace /> },
+              ...businessRoutes,
+            ],
+          },
+        ],
+        { initialEntries: ['/__workbench/idle'] },
+      )
+
+      unsubscribe = memRouter.subscribe((state) => {
+        if (hostNavDepthRef.current > 0) return
+        if (state.location.pathname === '/__workbench/idle') return
+        if (!matchZongrenRoute(state.location.pathname)) return
+        const mode = state.historyAction === 'REPLACE' ? 'replace' : 'push'
+        const target: RouteTarget = {
+          path: state.location.pathname,
+          search: state.location.search,
+        }
+        hostNavDepthRef.current += 1
+        void memRouter.navigate(lastHostUrlRef.current, { replace: true }).finally(() => {
+          hostNavDepthRef.current = Math.max(0, hostNavDepthRef.current - 1)
+          navRef.current?.(mode, target)
+        })
+      })
+
+      currentRouter = memRouter
+      setRouter(memRouter)
+    })
+
+    return () => {
+      active = false
+      unsubscribe?.()
+      currentRouter?.dispose()
+    }
+  }, [])
+
+  if (!router) return null
+  return (
+    <ConfigProvider locale={isEn ? enUS : zhCN}>
+      <AntdApp
+        style={{
+          height: '100%',
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+        }}
+      >
+        <RouterProvider router={router} />
+      </AntdApp>
+    </ConfigProvider>
+  )
+}
+
+export default App
