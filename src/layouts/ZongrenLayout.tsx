@@ -107,8 +107,8 @@ export function ZongrenLayout() {
       minHeight: 0,
       display: 'flex',
       flexDirection: 'column',
-      overflow: 'auto',
-      padding: 16,
+      overflow: 'hidden',
+      padding: 12,
     },
   }
 
@@ -127,6 +127,7 @@ export function ZongrenLayout() {
           flexDirection: 'column',
           flex: '1 1 0%',
           minHeight: 0,
+          overflow: 'hidden',
         }}
       >
         <Outlet />

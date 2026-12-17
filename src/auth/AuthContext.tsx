@@ -25,6 +25,7 @@ export interface ZongrenAuthContextValue {
   readonly tenantCode: string
   readonly superAdmin: boolean
   readonly canManageCustomerStatus: boolean
+  readonly canWriteClientApp: boolean
   readonly canRevokeSession: boolean
   readonly error?: string
   readonly login: () => Promise<void>
@@ -72,7 +73,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
           setTenantId(oauthIdentity.tenantId)
           setTenantCode(oauthIdentity.tenantId === '1' ? 'control' : '')
           setSuperAdmin(oauthIdentity.tenantId === '1')
-          setPermissions(['zongren:customer:status', 'zongren:session:revoke'])
+          setPermissions(['zongren:customer:status', 'zongren:client:write', 'zongren:session:revoke'])
           setAuthorized(true)
           return
         }
@@ -85,7 +86,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
         setTenantId('1')
         setTenantCode('control')
         setSuperAdmin(true)
-        setPermissions(['zongren:customer:status', 'zongren:session:revoke'])
+        setPermissions(['zongren:customer:status', 'zongren:client:write', 'zongren:session:revoke'])
         setAuthorized(true)
         return
       }
@@ -149,6 +150,8 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
 
   const canManageCustomerStatus =
     superAdmin || permissions.length === 0 || permissions.includes('zongren:customer:status')
+  const canWriteClientApp =
+    superAdmin || permissions.length === 0 || permissions.includes('zongren:client:write')
   const canRevokeSession =
     superAdmin || permissions.length === 0 || permissions.includes('zongren:session:revoke')
 
@@ -162,6 +165,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
       tenantCode,
       superAdmin,
       canManageCustomerStatus,
+      canWriteClientApp,
       canRevokeSession,
       error,
       login,
@@ -171,6 +175,7 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
     [
       authorized,
       canManageCustomerStatus,
+      canWriteClientApp,
       canRevokeSession,
       error,
       identity,

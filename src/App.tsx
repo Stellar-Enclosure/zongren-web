@@ -11,7 +11,7 @@ import {
 import { App as AntdApp, Button, ConfigProvider, Result, Spin } from 'antd'
 import enUS from 'antd/locale/en_US'
 import zhCN from 'antd/locale/zh_CN'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   createBrowserRouter,
   createMemoryRouter,
@@ -31,9 +31,12 @@ import { useZongrenLocale } from './i18n/locale'
 import { ZongrenLayout } from './layouts/ZongrenLayout'
 import { ClientAppsPage } from './pages/ClientAppsPage'
 import { CustomersPage } from './pages/CustomersPage'
-import { OverviewPage } from './pages/OverviewPage'
 import { SessionsPage } from './pages/SessionsPage'
 import { buildZongrenCatalogPages, matchZongrenRoute } from './workbench/routes'
+
+const OverviewPage = lazy(() =>
+  import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })),
+)
 
 const configuredBase: string = import.meta.env.VITE_BASE_PATH ?? import.meta.env.BASE_URL ?? '/'
 const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '/')
@@ -121,7 +124,20 @@ function RequireZongrenStaffAuth({ children }: { readonly children: ReactNode })
 }
 
 const businessRoutes = [
-  { path: 'overview', element: <OverviewPage /> },
+  {
+    path: 'overview',
+    element: (
+      <Suspense
+        fallback={
+          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 96 }}>
+            <Spin />
+          </div>
+        }
+      >
+        <OverviewPage />
+      </Suspense>
+    ),
+  },
   { path: 'customers', element: <CustomersPage /> },
   { path: 'client-apps', element: <ClientAppsPage /> },
   { path: 'sessions', element: <SessionsPage /> },

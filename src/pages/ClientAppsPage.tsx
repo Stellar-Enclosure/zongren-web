@@ -1,8 +1,9 @@
-import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { PlusOutlined } from '@ant-design/icons'
 import {
-  PageTemplate,
   useT,
-  WorkspaceActionBar,
+  WorkspaceEllipsisText,
+  WorkspaceList,
+  WorkspaceOverflowTags,
   WorkspaceTable,
   type WorkspaceTableColumn,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
@@ -10,7 +11,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App as AntdApp,
   Button,
-  Card,
   Form,
   Input,
   InputNumber,
@@ -18,7 +18,6 @@ import {
   Select,
   Space,
   Tag,
-  Typography,
 } from 'antd'
 import { useCallback, useMemo, useState } from 'react'
 import {
@@ -28,14 +27,36 @@ import {
   type ClientAppDto,
   type SaveClientAppPayload,
 } from '../api/zongrenApi'
+import { useAuth } from '../auth/AuthContext'
 import { useZongrenLocale } from '../i18n/locale'
+
+const CHANNEL_OPTIONS = [
+  { label: 'desktop', value: 'desktop' },
+  { label: 'web', value: 'web' },
+  { label: 'mobile', value: 'mobile' },
+] as const
+
+function formatUtcTimestamp(iso: string | null | undefined, locale: string): string {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  return date.toLocaleString(locale)
+}
 
 export function ClientAppsPage() {
   const tCommon = useT('common')
   const t = useT('zongren.clients')
   const { locale, isEn } = useZongrenLocale()
+  const { canWriteClientApp } = useAuth()
   const { message } = AntdApp.useApp()
   const queryClient = useQueryClient()
+
+  const [keywordInput, setKeywordInput] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [channelFilter, setChannelFilter] = useState('')
+  const [pageNo, setPageNo] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingApp, setEditingApp] = useState<ClientAppDto | null>(null)
@@ -100,40 +121,90 @@ export function ClientAppsPage() {
     [form],
   )
 
+  const statusFilterOptions = useMemo(
+    () => [
+      { label: tCommon('statusActive'), value: 'ACTIVE' },
+      { label: tCommon('statusInactive'), value: 'DISABLED' },
+    ],
+    [tCommon],
+  )
+
+  const filteredApps = useMemo(() => {
+    const needle = keyword.trim().toLowerCase()
+    return (appsQuery.data ?? []).filter((app) => {
+      if (statusFilter && app.status !== statusFilter) return false
+      if (channelFilter) {
+        const channels = app.allowedChannels
+          .split(',')
+          .map((c) => c.trim().toLowerCase())
+          .filter(Boolean)
+        if (!channels.includes(channelFilter)) return false
+      }
+      if (needle) {
+        const hay = `${app.appCode} ${app.clientId} ${app.appNameZh} ${app.appNameEn}`.toLowerCase()
+        if (!hay.includes(needle)) return false
+      }
+      return true
+    })
+  }, [appsQuery.data, channelFilter, keyword, statusFilter])
+
+  const activeCount = useMemo(
+    () => filteredApps.filter((app) => app.status === 'ACTIVE').length,
+    [filteredApps],
+  )
+
+  const pagedApps = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return filteredApps.slice(start, start + pageSize)
+  }, [filteredApps, pageNo, pageSize])
+
   const columns = useMemo<readonly WorkspaceTableColumn<ClientAppDto>[]>(
     () => [
       {
         title: t('colAppCode'),
         dataIndex: 'appCode',
         key: 'appCode',
-        width: 140,
-        render: (val: string) => <Tag color="geekblue">{val}</Tag>,
+        fieldType: 'text',
+        width: 135,
+        render: (val: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {val}
+          </Tag>
+        ),
       },
       {
         title: t('colClientId'),
         dataIndex: 'clientId',
         key: 'clientId',
-        width: 200,
+        fieldType: 'text',
+        width: 195,
         code: true,
       },
       {
         title: t('colAppName'),
         key: 'appName',
-        width: 240,
+        fieldType: 'text',
+        width: 220,
+        filterValue: (rec) => `${rec.appNameZh} ${rec.appNameEn}`,
+        sortValue: (rec) => (isEn ? rec.appNameEn : rec.appNameZh),
         render: (_v, rec) => (
-          <div>
-            <Typography.Text strong>{isEn ? rec.appNameEn : rec.appNameZh}</Typography.Text>
-            <div style={{ fontSize: 12, color: '#64748b' }}>
-              {isEn ? rec.appNameZh : rec.appNameEn}
-            </div>
-          </div>
+          <WorkspaceEllipsisText value={isEn ? rec.appNameEn : rec.appNameZh} strong />
         ),
+      },
+      {
+        title: t('colClientType'),
+        dataIndex: 'clientType',
+        key: 'clientType',
+        fieldType: 'enum',
+        width: 130,
+        render: (val: string) => <Tag style={{ margin: 0 }}>{val}</Tag>,
       },
       {
         title: t('colRedirectUris'),
         dataIndex: 'redirectUris',
         key: 'redirectUris',
-        width: 280,
+        fieldType: 'text',
+        width: 260,
         mono: true,
         ellipsisTooltip: true,
       },
@@ -141,63 +212,101 @@ export function ClientAppsPage() {
         title: t('colChannels'),
         dataIndex: 'allowedChannels',
         key: 'allowedChannels',
-        width: 170,
+        fieldType: 'text',
+        width: 180,
         render: (val: string) => (
-          <Space size={4} wrap>
-            {val
+          <WorkspaceOverflowTags
+            maxVisible={3}
+            items={val
               .split(',')
+              .map((ch) => ch.trim())
               .filter(Boolean)
-              .map((ch) => (
-                <Tag key={ch}>{ch.trim()}</Tag>
-              ))}
-          </Space>
+              .map((ch) => ({ key: ch, label: ch, color: 'cyan' }))}
+          />
         ),
       },
       {
         title: t('colMaxDevices'),
         dataIndex: 'defaultMaxDevices',
         key: 'defaultMaxDevices',
-        width: 130,
+        fieldType: 'number',
+        align: 'right',
+        width: 105,
       },
       {
         title: t('colTokenTtl'),
         key: 'tokenTtl',
-        width: 160,
-        render: (_v, rec) => `${rec.accessTtlSec}s / ${Math.round(rec.refreshTtlSec / 86400)}d`,
+        fieldType: 'number',
+        sortValue: (rec) => rec.accessTtlSec,
+        filterValue: (rec) => rec.accessTtlSec,
+        width: 145,
+        render: (_v, rec) => (
+          <WorkspaceEllipsisText
+            value={`${rec.accessTtlSec}s / ${Math.round(rec.refreshTtlSec / 86400)}d`}
+            mono
+          />
+        ),
       },
       {
         title: t('colStatus'),
         dataIndex: 'status',
         key: 'status',
-        width: 110,
+        fieldType: 'enum',
+        filterOptions: statusFilterOptions,
+        width: 100,
         render: (val: string) =>
           val === 'ACTIVE' ? (
-            <Tag color="success">{tCommon('statusActive')}</Tag>
+            <Tag color="success" style={{ margin: 0 }}>
+              {tCommon('statusActive')}
+            </Tag>
           ) : (
-            <Tag>{tCommon('statusInactive')}</Tag>
+            <Tag style={{ margin: 0 }}>{tCommon('statusInactive')}</Tag>
           ),
+      },
+      {
+        title: t('colUpdatedAt'),
+        dataIndex: 'updatedAt',
+        key: 'updatedAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (val: string) => (
+          <WorkspaceEllipsisText value={formatUtcTimestamp(val, locale)} mono />
+        ),
       },
       {
         title: tCommon('actions'),
         key: 'actions',
         isAction: true,
-        width: 100,
-        render: (_v, rec) => (
-          <WorkspaceActionBar>
+        width: 90,
+        render: (_v, rec) =>
+          canWriteClientApp ? (
             <Button
               type="link"
               size="small"
+              data-permission="zongren:client:write"
               data-testid={`edit-client-app-${rec.id}`}
               onClick={() => openEditModal(rec)}
             >
               {t('editBtn')}
             </Button>
-          </WorkspaceActionBar>
-        ),
+          ) : null,
       },
     ],
-    [isEn, openEditModal, t, tCommon],
+    [canWriteClientApp, isEn, locale, openEditModal, statusFilterOptions, t, tCommon],
   )
+
+  const handleSearch = () => {
+    setKeyword(keywordInput.trim())
+    setPageNo(1)
+  }
+
+  const handleReset = () => {
+    setKeywordInput('')
+    setKeyword('')
+    setStatusFilter('')
+    setChannelFilter('')
+    setPageNo(1)
+  }
 
   const handleSubmit = async () => {
     const values = await form.validateFields()
@@ -205,45 +314,114 @@ export function ClientAppsPage() {
   }
 
   return (
-    <PageTemplate
-      title={t('title')}
-      subtitle={t('subtitle')}
-      extra={
-        <Space>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => void appsQuery.refetch()}
+    <div className="zr-list-page">
+      <WorkspaceList
+        ariaLabel={t('title')}
+        preserveTableOnEmpty
+        search={{
+          items: [
+            <Input
+              key="keyword"
+              allowClear
+              style={{ width: '100%' }}
+              placeholder={t('keywordPlaceholder')}
+              value={keywordInput}
+              onChange={(e) => {
+                const v = e.target.value
+                setKeywordInput(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+            <Select
+              key="status"
+              allowClear
+              style={{ width: '100%' }}
+              placeholder={t('statusFilter')}
+              value={statusFilter || undefined}
+              onChange={(val) => {
+                setStatusFilter(val ?? '')
+                setPageNo(1)
+              }}
+              options={statusFilterOptions}
+            />,
+            <Select
+              key="channel"
+              allowClear
+              style={{ width: '100%' }}
+              placeholder={t('channelFilter')}
+              value={channelFilter || undefined}
+              onChange={(val) => {
+                setChannelFilter(val ?? '')
+                setPageNo(1)
+              }}
+              options={[...CHANNEL_OPTIONS]}
+            />,
+          ],
+          loading: appsQuery.isFetching,
+          searchLabel: tCommon('search'),
+          resetLabel: tCommon('reset'),
+          onSearch: handleSearch,
+          onReset: handleReset,
+        }}
+        onRefresh={() => appsQuery.refetch()}
+        refreshLabel={tCommon('refresh')}
+        actions={
+          canWriteClientApp ? (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              data-permission="zongren:client:write"
+              data-testid="create-client-app-btn"
+              onClick={openCreateModal}
+            >
+              {t('createApp')}
+            </Button>
+          ) : null
+        }
+        footer={
+          <span>
+            {tCommon('totalPrefix')}{' '}
+            <strong>{filteredApps.length.toLocaleString(locale)}</strong> {tCommon('itemsUnit')} ·{' '}
+            {t('summaryActive')}{' '}
+            <strong style={{ color: '#16a34a' }}>{activeCount.toLocaleString(locale)}</strong>
+          </span>
+        }
+        pageState={{
+          loading: appsQuery.isLoading,
+          error: appsQuery.error ?? null,
+          empty: false,
+          onRetry: () => void appsQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: filteredApps.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
+        table={
+          <WorkspaceTable<ClientAppDto>
+            rowKey="id"
+            columns={columns}
+            dataSource={pagedApps}
             loading={appsQuery.isFetching}
-          >
-            {tCommon('refresh')}
-          </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            data-testid="create-client-app-btn"
-            onClick={openCreateModal}
-          >
-            {t('createApp')}
-          </Button>
-        </Space>
-      }
-      pageState={{
-        loading: appsQuery.isLoading,
-        error: appsQuery.error,
-        empty: false,
-        onRetry: () => void appsQuery.refetch(),
-      }}
-    >
-      <Card size="small" styles={{ body: { padding: 0 } }}>
-        <WorkspaceTable<ClientAppDto>
-          rowKey="id"
-          columns={columns}
-          dataSource={[...(appsQuery.data ?? [])]}
-          loading={appsQuery.isFetching}
-          locale={{ emptyText: t('emptyClients') }}
-          scrollCacheKey="zongren-client-apps-table"
-        />
-      </Card>
+            locale={{ emptyText: t('emptyClients') }}
+            scrollCacheKey="zongren-client-apps-table"
+          />
+        }
+      />
 
       <Modal
         open={modalOpen}
@@ -289,18 +467,13 @@ export function ClientAppsPage() {
             </Form.Item>
           </Space>
           <Form.Item name="status" label={t('fieldStatus')}>
-            <Select
-              options={[
-                { label: tCommon('statusActive'), value: 'ACTIVE' },
-                { label: tCommon('statusInactive'), value: 'DISABLED' },
-              ]}
-            />
+            <Select options={statusFilterOptions} />
           </Form.Item>
           <Form.Item name="clientType" hidden>
             <Input />
           </Form.Item>
         </Form>
       </Modal>
-    </PageTemplate>
+    </div>
   )
 }

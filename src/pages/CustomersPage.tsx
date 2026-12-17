@@ -1,8 +1,7 @@
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import {
-  PageTemplate,
   useT,
-  WorkspaceActionBar,
+  WorkspaceEllipsisText,
+  WorkspaceList,
   WorkspaceTable,
   type WorkspaceTableColumn,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
@@ -14,7 +13,6 @@ import {
   Descriptions,
   Drawer,
   Input,
-  Pagination,
   Select,
   Space,
   Table,
@@ -52,7 +50,7 @@ export function CustomersPage() {
   const [keywordInput, setKeywordInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('')
-  const [eduFilter, setEduFilter] = useState<string>('ALL')
+  const [eduFilter, setEduFilter] = useState<string>('')
   const [appCodeInput, setAppCodeInput] = useState('')
   const [appCode, setAppCode] = useState('')
   const [pageNo, setPageNo] = useState(1)
@@ -111,12 +109,29 @@ export function CustomersPage() {
     },
   })
 
+  const statusFilterOptions = useMemo(
+    () => [
+      { label: tCommon('statusActive'), value: 'ACTIVE' },
+      { label: tCommon('statusSuspended'), value: 'SUSPENDED' },
+    ],
+    [tCommon],
+  )
+
+  const eduFilterOptions = useMemo(
+    () => [
+      { label: t('eduOnly'), value: 'EDU' },
+      { label: t('nonEduOnly'), value: 'STANDARD' },
+    ],
+    [t],
+  )
+
   const columns = useMemo<readonly WorkspaceTableColumn<CustomerProfileDto>[]>(
     () => [
       {
         title: t('colCustomerNo'),
         dataIndex: 'customerNo',
         key: 'customerNo',
+        fieldType: 'text',
         width: 150,
         code: true,
       },
@@ -124,63 +139,101 @@ export function CustomersPage() {
         title: t('colEmail'),
         dataIndex: 'email',
         key: 'email',
-        width: 240,
+        fieldType: 'text',
+        width: 230,
         strong: true,
       },
       {
         title: t('colNickname'),
         dataIndex: 'nickname',
         key: 'nickname',
-        width: 150,
+        fieldType: 'text',
+        width: 140,
       },
       {
         title: t('colEdu'),
         key: 'eduVerified',
-        width: 170,
+        fieldType: 'enum',
+        filterOptions: eduFilterOptions,
+        filterValue: (record) => (record.eduVerified ? 'EDU' : 'STANDARD'),
+        sortValue: (record) => (record.eduVerified ? 1 : 0),
+        width: 190,
         render: (_val, record) =>
           record.eduVerified ? (
-            <Tag color="purple">
-              {t('eduBadge')} {record.eduDomain ? `(${record.eduDomain})` : ''}
+            <Tag color="purple" style={{ margin: 0 }}>
+              {record.eduDomain ? `${t('eduBadge')} · ${record.eduDomain}` : t('eduBadge')}
             </Tag>
           ) : (
-            <Tag>{t('standardBadge')}</Tag>
+            <Tag style={{ margin: 0 }}>{t('standardBadge')}</Tag>
           ),
       },
       {
         title: t('colRegisterApp'),
         dataIndex: 'registerAppCode',
         key: 'registerAppCode',
-        width: 140,
-        render: (val: string) => <Tag color="geekblue">{val}</Tag>,
+        fieldType: 'text',
+        width: 135,
+        render: (val: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {val}
+          </Tag>
+        ),
+      },
+      {
+        title: t('colRegisterSource'),
+        dataIndex: 'registerSource',
+        key: 'registerSource',
+        fieldType: 'enum',
+        width: 135,
+        render: (val: string) => <Tag style={{ margin: 0 }}>{val}</Tag>,
       },
       {
         title: t('colStatus'),
         dataIndex: 'status',
         key: 'status',
-        width: 120,
+        fieldType: 'enum',
+        filterOptions: statusFilterOptions,
+        width: 105,
         render: (val: string) =>
           val === 'ACTIVE' ? (
-            <Tag color="success">{tCommon('statusActive')}</Tag>
+            <Tag color="success" style={{ margin: 0 }}>
+              {tCommon('statusActive')}
+            </Tag>
           ) : (
-            <Tag color="error">{tCommon('statusSuspended')}</Tag>
+            <Tag color="error" style={{ margin: 0 }}>
+              {tCommon('statusSuspended')}
+            </Tag>
           ),
+      },
+      {
+        title: t('colLastLoginAt'),
+        dataIndex: 'lastLoginAt',
+        key: 'lastLoginAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (val?: string | null) => (
+          <WorkspaceEllipsisText value={formatUtcTimestamp(val, locale)} mono />
+        ),
       },
       {
         title: t('colCreatedAt'),
         dataIndex: 'createdAt',
         key: 'createdAt',
-        width: 180,
-        render: (val: string) => formatUtcTimestamp(val, locale),
+        fieldType: 'datetime',
+        width: 175,
+        render: (val: string) => (
+          <WorkspaceEllipsisText value={formatUtcTimestamp(val, locale)} mono />
+        ),
       },
       {
         title: tCommon('actions'),
         key: 'actions',
         isAction: true,
-        width: 200,
+        width: 140,
         render: (_val, record) => {
           const isSuspended = record.status === 'SUSPENDED'
           return (
-            <WorkspaceActionBar>
+            <>
               <Button
                 type="link"
                 size="small"
@@ -207,12 +260,12 @@ export function CustomersPage() {
                   {isSuspended ? t('unfreezeAccount') : t('freezeAccount')}
                 </Button>
               )}
-            </WorkspaceActionBar>
+            </>
           )
         },
       },
     ],
-    [canManageCustomerStatus, locale, statusMutation, t, tCommon],
+    [canManageCustomerStatus, eduFilterOptions, locale, statusFilterOptions, statusMutation, t, tCommon],
   )
 
   const handleSearch = () => {
@@ -225,7 +278,7 @@ export function CustomersPage() {
     setKeywordInput('')
     setKeyword('')
     setStatusFilter('')
-    setEduFilter('ALL')
+    setEduFilter('')
     setAppCodeInput('')
     setAppCode('')
     setPageNo(1)
@@ -236,78 +289,98 @@ export function CustomersPage() {
   const detail = detailQuery.data
 
   return (
-    <PageTemplate
-      title={t('title')}
-      subtitle={t('subtitle')}
-      extra={
-        <Button
-          icon={<ReloadOutlined />}
-          onClick={() => void listQuery.refetch()}
-          loading={listQuery.isFetching}
-        >
-          {tCommon('refresh')}
-        </Button>
-      }
-      pageState={{
-        loading: listQuery.isLoading,
-        error: listQuery.error,
-        empty: false,
-        onRetry: () => void listQuery.refetch(),
-      }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Card size="small">
-          <Space wrap>
+    <div className="zr-list-page">
+      <WorkspaceList
+        ariaLabel={t('title')}
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Input
+              key="keyword"
               allowClear
-              style={{ width: 240 }}
+              style={{ width: '100%' }}
               placeholder={t('keywordPlaceholder')}
               value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              onPressEnter={handleSearch}
-            />
-            <Select
-              style={{ width: 140 }}
-              value={statusFilter}
-              onChange={(val) => {
-                setStatusFilter(val)
-                setPageNo(1)
+              onChange={(e) => {
+                const v = e.target.value
+                setKeywordInput(v)
+                if (!v) {
+                  setKeyword('')
+                  setPageNo(1)
+                }
               }}
-              options={[
-                { label: `${t('statusFilter')}: ${tCommon('all')}`, value: '' },
-                { label: tCommon('statusActive'), value: 'ACTIVE' },
-                { label: tCommon('statusSuspended'), value: 'SUSPENDED' },
-              ]}
-            />
+            />,
             <Select
-              style={{ width: 170 }}
-              value={eduFilter}
-              onChange={(val) => {
-                setEduFilter(val)
-                setPageNo(1)
-              }}
-              options={[
-                { label: `${t('eduFilter')}: ${tCommon('all')}`, value: 'ALL' },
-                { label: t('eduOnly'), value: 'EDU' },
-                { label: t('nonEduOnly'), value: 'STANDARD' },
-              ]}
-            />
-            <Input
+              key="status"
               allowClear
-              style={{ width: 210 }}
+              style={{ width: '100%' }}
+              placeholder={t('statusFilter')}
+              value={statusFilter || undefined}
+              onChange={(val) => {
+                setStatusFilter(val ?? '')
+                setPageNo(1)
+              }}
+              options={statusFilterOptions}
+            />,
+            <Select
+              key="edu"
+              allowClear
+              style={{ width: '100%' }}
+              placeholder={t('eduFilter')}
+              value={eduFilter || undefined}
+              onChange={(val) => {
+                setEduFilter(val ?? '')
+                setPageNo(1)
+              }}
+              options={eduFilterOptions}
+            />,
+            <Input
+              key="appCode"
+              allowClear
+              style={{ width: '100%' }}
               placeholder={t('appCodePlaceholder')}
               value={appCodeInput}
-              onChange={(e) => setAppCodeInput(e.target.value)}
-              onPressEnter={handleSearch}
-            />
-            <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
-              {tCommon('search')}
-            </Button>
-            <Button onClick={handleReset}>{tCommon('reset')}</Button>
-          </Space>
-        </Card>
-
-        <Card size="small" styles={{ body: { padding: 0 } }}>
+              onChange={(e) => {
+                const v = e.target.value
+                setAppCodeInput(v)
+                if (!v) {
+                  setAppCode('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+          ],
+          loading: listQuery.isFetching,
+          searchLabel: tCommon('search'),
+          resetLabel: tCommon('reset'),
+          onSearch: handleSearch,
+          onReset: handleReset,
+        }}
+        onRefresh={() => listQuery.refetch()}
+        refreshLabel={tCommon('refresh')}
+        pageState={{
+          loading: listQuery.isLoading,
+          error: listQuery.error ?? null,
+          empty: false,
+          onRetry: () => void listQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
+        table={
           <WorkspaceTable<CustomerProfileDto>
             rowKey="id"
             columns={columns}
@@ -316,23 +389,8 @@ export function CustomersPage() {
             locale={{ emptyText: t('emptyCustomers') }}
             scrollCacheKey="zongren-customers-table"
           />
-          {total > 0 && (
-            <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 12 }}>
-              <Pagination
-                size="small"
-                current={pageNo}
-                pageSize={pageSize}
-                total={total}
-                showSizeChanger
-                onChange={(nextPage, nextSize) => {
-                  setPageNo(nextPage)
-                  setPageSize(nextSize)
-                }}
-              />
-            </div>
-          )}
-        </Card>
-      </div>
+        }
+      />
 
       <Drawer
         open={selectedCustomerId !== null}
@@ -385,7 +443,7 @@ export function CustomersPage() {
                     <Tag>{t('standardBadge')}</Tag>
                   )}
                 </Descriptions.Item>
-                <Descriptions.Item label="Auth">
+                <Descriptions.Item label={t('authMethod')}>
                   {detail.customer.passwordConfigured
                     ? t('passwordConfigured')
                     : t('passwordlessOnly')}
@@ -431,7 +489,7 @@ export function CustomersPage() {
                 dataSource={[...detail.devices]}
                 columns={[
                   {
-                    title: 'Channel / Device',
+                    title: t('channelDevice'),
                     key: 'device',
                     render: (_v, d) => (
                       <Space size={4}>
@@ -445,7 +503,11 @@ export function CustomersPage() {
                     title: t('colStatus'),
                     key: 'online',
                     render: (_v, d) =>
-                      d.online ? <Tag color="success">Online</Tag> : <Tag>Offline</Tag>,
+                      d.online ? (
+                        <Tag color="success">{tCommon('statusActive')}</Tag>
+                      ) : (
+                        <Tag>{tCommon('statusInactive')}</Tag>
+                      ),
                   },
                   {
                     title: tCommon('actions'),
@@ -470,6 +532,6 @@ export function CustomersPage() {
           </Space>
         )}
       </Drawer>
-    </PageTemplate>
+    </div>
   )
 }

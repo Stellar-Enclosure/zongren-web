@@ -1,13 +1,12 @@
-import { ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import {
-  PageTemplate,
   useT,
-  WorkspaceActionBar,
+  WorkspaceEllipsisText,
+  WorkspaceList,
   WorkspaceTable,
   type WorkspaceTableColumn,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App as AntdApp, Button, Card, Input, Space, Switch, Tag, Typography } from 'antd'
+import { App as AntdApp, Button, Input, Select, Tag } from 'antd'
 import { useMemo, useState } from 'react'
 import {
   fetchAdminSessions,
@@ -16,6 +15,12 @@ import {
 } from '../api/zongrenApi'
 import { useAuth } from '../auth/AuthContext'
 import { useZongrenLocale } from '../i18n/locale'
+
+const CHANNEL_OPTIONS = [
+  { label: 'desktop', value: 'desktop' },
+  { label: 'web', value: 'web' },
+  { label: 'mobile', value: 'mobile' },
+] as const
 
 function formatUtc(iso: string | null | undefined, locale: string): string {
   if (!iso) return '—'
@@ -36,6 +41,9 @@ export function SessionsPage() {
   const [appCodeInput, setAppCodeInput] = useState('')
   const [appCode, setAppCode] = useState('')
   const [activeOnly, setActiveOnly] = useState(true)
+  const [channelFilter, setChannelFilter] = useState('')
+  const [pageNo, setPageNo] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   const sessionsQuery = useQuery({
     queryKey: ['zongren', 'sessions', locale, email, appCode, activeOnly],
@@ -63,13 +71,39 @@ export function SessionsPage() {
     },
   })
 
+  const stateFilterOptions = useMemo(
+    () => [
+      { label: t('stateOnline'), value: 'ONLINE' },
+      { label: t('stateRevoked'), value: 'REVOKED' },
+    ],
+    [t],
+  )
+
+  const filteredSessions = useMemo(() => {
+    return (sessionsQuery.data ?? []).filter((rec) => {
+      if (channelFilter && rec.channel.toLowerCase() !== channelFilter) return false
+      return true
+    })
+  }, [channelFilter, sessionsQuery.data])
+
+  const onlineCount = useMemo(
+    () => filteredSessions.filter((rec) => rec.online).length,
+    [filteredSessions],
+  )
+
+  const pagedSessions = useMemo(() => {
+    const start = (pageNo - 1) * pageSize
+    return filteredSessions.slice(start, start + pageSize)
+  }, [filteredSessions, pageNo, pageSize])
+
   const columns = useMemo<readonly WorkspaceTableColumn<AdminSessionDto>[]>(
     () => [
       {
         title: t('colSessionId'),
         dataIndex: 'sessionId',
         key: 'sessionId',
-        width: 170,
+        fieldType: 'text',
+        width: 165,
         code: true,
         ellipsisTooltip: true,
       },
@@ -77,54 +111,81 @@ export function SessionsPage() {
         title: t('colEmail'),
         dataIndex: 'email',
         key: 'email',
-        width: 220,
+        fieldType: 'text',
+        width: 215,
         strong: true,
       },
       {
-        title: t('colAppChannel'),
-        key: 'appChannel',
-        width: 170,
-        render: (_v, rec) => (
-          <Space size={4}>
-            <Tag color="geekblue">{rec.appCode}</Tag>
-            <Tag color="cyan">{rec.channel}</Tag>
-          </Space>
+        title: t('colAppCode'),
+        dataIndex: 'appCode',
+        key: 'appCode',
+        fieldType: 'text',
+        width: 130,
+        render: (val: string) => (
+          <Tag color="geekblue" style={{ margin: 0 }}>
+            {val}
+          </Tag>
         ),
       },
       {
-        title: t('colDevice'),
-        key: 'device',
-        width: 220,
-        render: (_v, rec) => (
-          <div>
-            <Typography.Text code>{rec.deviceId}</Typography.Text>
-            {rec.deviceName && (
-              <div style={{ fontSize: 12, color: '#64748b' }}>{rec.deviceName}</div>
-            )}
-          </div>
+        title: t('colChannel'),
+        dataIndex: 'channel',
+        key: 'channel',
+        fieldType: 'enum',
+        filterOptions: [...CHANNEL_OPTIONS],
+        width: 100,
+        render: (val: string) => (
+          <Tag color="cyan" style={{ margin: 0 }}>
+            {val}
+          </Tag>
         ),
       },
       {
-        title: t('colPlatformIp'),
-        key: 'platformIp',
-        width: 170,
-        render: (_v, rec) => (
-          <div>
-            <div>{rec.platform || '—'}</div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>{rec.ipAddress || '—'}</div>
-          </div>
-        ),
+        title: t('colDeviceId'),
+        dataIndex: 'deviceId',
+        key: 'deviceId',
+        fieldType: 'text',
+        width: 165,
+        code: true,
+      },
+      {
+        title: t('colDeviceName'),
+        dataIndex: 'deviceName',
+        key: 'deviceName',
+        fieldType: 'text',
+        width: 165,
+      },
+      {
+        title: t('colPlatform'),
+        dataIndex: 'platform',
+        key: 'platform',
+        fieldType: 'text',
+        width: 120,
+      },
+      {
+        title: t('colIp'),
+        dataIndex: 'ipAddress',
+        key: 'ipAddress',
+        fieldType: 'text',
+        width: 130,
+        mono: true,
       },
       {
         title: t('colState'),
         key: 'online',
+        fieldType: 'enum',
+        filterOptions: stateFilterOptions,
+        filterValue: (rec) => (rec.online ? 'ONLINE' : 'REVOKED'),
+        sortValue: (rec) => (rec.online ? 1 : 0),
         width: 150,
         render: (_v, rec) =>
           rec.online ? (
-            <Tag color="success">{t('stateOnline')}</Tag>
+            <Tag color="success" style={{ margin: 0 }}>
+              {t('stateOnline')}
+            </Tag>
           ) : (
-            <Tag color="default">
-              {t('stateRevoked')} {rec.revokedReason ? `(${rec.revokedReason})` : ''}
+            <Tag color="default" style={{ margin: 0 }}>
+              {rec.revokedReason ? `${t('stateRevoked')} (${rec.revokedReason})` : t('stateRevoked')}
             </Tag>
           ),
       },
@@ -132,38 +193,46 @@ export function SessionsPage() {
         title: t('colLastActive'),
         dataIndex: 'lastActiveAt',
         key: 'lastActiveAt',
-        width: 180,
-        render: (val: string) => formatUtc(val, locale),
+        fieldType: 'datetime',
+        width: 175,
+        render: (val: string) => <WorkspaceEllipsisText value={formatUtc(val, locale)} mono />,
+      },
+      {
+        title: t('colLoginAt'),
+        dataIndex: 'loginAt',
+        key: 'loginAt',
+        fieldType: 'datetime',
+        width: 175,
+        render: (val: string) => <WorkspaceEllipsisText value={formatUtc(val, locale)} mono />,
       },
       {
         title: tCommon('actions'),
         key: 'actions',
         isAction: true,
-        width: 130,
+        width: 115,
         render: (_v, rec) =>
           rec.online && canRevokeSession ? (
-            <WorkspaceActionBar>
-              <Button
-                type="link"
-                danger
-                size="small"
-                data-permission="zongren:session:revoke"
-                data-testid={`revoke-session-${rec.sessionId}`}
-                loading={revokeMutation.isPending}
-                onClick={() => revokeMutation.mutate(rec.sessionId)}
-              >
-                {t('forceRevoke')}
-              </Button>
-            </WorkspaceActionBar>
+            <Button
+              type="link"
+              danger
+              size="small"
+              data-permission="zongren:session:revoke"
+              data-testid={`revoke-session-${rec.sessionId}`}
+              loading={revokeMutation.isPending}
+              onClick={() => revokeMutation.mutate(rec.sessionId)}
+            >
+              {t('forceRevoke')}
+            </Button>
           ) : null,
       },
     ],
-    [canRevokeSession, locale, revokeMutation, t, tCommon],
+    [canRevokeSession, locale, revokeMutation, stateFilterOptions, t, tCommon],
   )
 
   const handleSearch = () => {
     setEmail(emailInput.trim())
     setAppCode(appCodeInput.trim())
+    setPageNo(1)
   }
 
   const handleReset = () => {
@@ -172,69 +241,123 @@ export function SessionsPage() {
     setAppCodeInput('')
     setAppCode('')
     setActiveOnly(true)
+    setChannelFilter('')
+    setPageNo(1)
   }
 
   return (
-    <PageTemplate
-      title={t('title')}
-      subtitle={t('subtitle')}
-      extra={
-        <Button
-          icon={<ReloadOutlined />}
-          onClick={() => void sessionsQuery.refetch()}
-          loading={sessionsQuery.isFetching}
-        >
-          {tCommon('refresh')}
-        </Button>
-      }
-      pageState={{
-        loading: sessionsQuery.isLoading,
-        error: sessionsQuery.error,
-        empty: false,
-        onRetry: () => void sessionsQuery.refetch(),
-      }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <Card size="small">
-          <Space wrap>
+    <div className="zr-list-page">
+      <WorkspaceList
+        ariaLabel={t('title')}
+        preserveTableOnEmpty
+        search={{
+          items: [
             <Input
+              key="email"
               allowClear
-              style={{ width: 220 }}
+              style={{ width: '100%' }}
               placeholder={t('emailPlaceholder')}
               value={emailInput}
-              onChange={(e) => setEmailInput(e.target.value)}
-              onPressEnter={handleSearch}
-            />
+              onChange={(e) => {
+                const v = e.target.value
+                setEmailInput(v)
+                if (!v) {
+                  setEmail('')
+                  setPageNo(1)
+                }
+              }}
+            />,
             <Input
+              key="appCode"
               allowClear
-              style={{ width: 220 }}
+              style={{ width: '100%' }}
               placeholder={t('appCodePlaceholder')}
               value={appCodeInput}
-              onChange={(e) => setAppCodeInput(e.target.value)}
-              onPressEnter={handleSearch}
-            />
-            <Space size={6}>
-              <span>{t('activeOnlyLabel')}</span>
-              <Switch checked={activeOnly} onChange={setActiveOnly} />
-            </Space>
-            <Button type="primary" icon={<SearchOutlined />} onClick={handleSearch}>
-              {tCommon('search')}
-            </Button>
-            <Button onClick={handleReset}>{tCommon('reset')}</Button>
-          </Space>
-        </Card>
-
-        <Card size="small" styles={{ body: { padding: 0 } }}>
+              onChange={(e) => {
+                const v = e.target.value
+                setAppCodeInput(v)
+                if (!v) {
+                  setAppCode('')
+                  setPageNo(1)
+                }
+              }}
+            />,
+            <Select
+              key="state"
+              style={{ width: '100%' }}
+              aria-label={t('stateFilter')}
+              value={activeOnly ? 'ONLINE' : 'ALL'}
+              onChange={(val) => {
+                setActiveOnly(val === 'ONLINE')
+                setPageNo(1)
+              }}
+              options={[
+                { label: t('activeOnlyOption'), value: 'ONLINE' },
+                { label: t('allSessionsOption'), value: 'ALL' },
+              ]}
+            />,
+            <Select
+              key="channel"
+              allowClear
+              style={{ width: '100%' }}
+              placeholder={t('channelFilter')}
+              value={channelFilter || undefined}
+              onChange={(val) => {
+                setChannelFilter(val ?? '')
+                setPageNo(1)
+              }}
+              options={[...CHANNEL_OPTIONS]}
+            />,
+          ],
+          loading: sessionsQuery.isFetching,
+          searchLabel: tCommon('search'),
+          resetLabel: tCommon('reset'),
+          onSearch: handleSearch,
+          onReset: handleReset,
+        }}
+        onRefresh={() => sessionsQuery.refetch()}
+        refreshLabel={tCommon('refresh')}
+        footer={
+          <span>
+            {tCommon('totalPrefix')}{' '}
+            <strong>{filteredSessions.length.toLocaleString(locale)}</strong> {tCommon('itemsUnit')} ·{' '}
+            {t('summaryOnline')}{' '}
+            <strong style={{ color: '#16a34a' }}>{onlineCount.toLocaleString(locale)}</strong>
+          </span>
+        }
+        pageState={{
+          loading: sessionsQuery.isLoading,
+          error: sessionsQuery.error ?? null,
+          empty: false,
+          onRetry: () => void sessionsQuery.refetch(),
+        }}
+        pagination={{
+          mode: 'page',
+          current: pageNo,
+          pageSize,
+          total: filteredSessions.length,
+          showSizeChanger: true,
+          pageSizeOptions: [10, 20, 50, 100],
+          onChange: (nextPage, nextSize) => {
+            if (nextSize !== pageSize) {
+              setPageSize(nextSize)
+              setPageNo(1)
+            } else {
+              setPageNo(nextPage)
+            }
+          },
+        }}
+        table={
           <WorkspaceTable<AdminSessionDto>
             rowKey="sessionId"
             columns={columns}
-            dataSource={[...(sessionsQuery.data ?? [])]}
+            dataSource={pagedSessions}
             loading={sessionsQuery.isFetching}
             locale={{ emptyText: t('emptySessions') }}
             scrollCacheKey="zongren-sessions-table"
           />
-        </Card>
-      </div>
-    </PageTemplate>
+        }
+      />
+    </div>
   )
 }
