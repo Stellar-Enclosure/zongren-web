@@ -140,8 +140,18 @@ export function CustomersPage() {
         dataIndex: 'email',
         key: 'email',
         fieldType: 'text',
-        width: 230,
+        width: 220,
         strong: true,
+        render: (val?: string | null) => val || '—',
+      },
+      {
+        title: t('colPhone'),
+        dataIndex: 'phoneE164',
+        key: 'phoneE164',
+        fieldType: 'text',
+        width: 155,
+        code: true,
+        render: (val?: string | null) => val || '—',
       },
       {
         title: t('colNickname'),
@@ -430,7 +440,16 @@ export function CustomersPage() {
                     <Tag color="error">{tCommon('statusSuspended')}</Tag>
                   )}
                 </Descriptions.Item>
-                <Descriptions.Item label={t('colEmail')}>{detail.customer.email}</Descriptions.Item>
+                <Descriptions.Item label={t('colEmail')}>
+                  {detail.customer.email || '—'}
+                </Descriptions.Item>
+                <Descriptions.Item label={t('colPhone')}>
+                  {detail.customer.phoneE164 ? (
+                    <Typography.Text code>{detail.customer.phoneE164}</Typography.Text>
+                  ) : (
+                    '—'
+                  )}
+                </Descriptions.Item>
                 <Descriptions.Item label={t('colNickname')}>
                   {detail.customer.nickname}
                 </Descriptions.Item>
@@ -468,7 +487,9 @@ export function CustomersPage() {
                     title: t('identityType'),
                     dataIndex: 'identityType',
                     render: (v: string) => (
-                      <Tag color={v === 'EDU_EMAIL' ? 'purple' : 'blue'}>{v}</Tag>
+                      <Tag color={v === 'EDU_EMAIL' ? 'purple' : v === 'MOBILE' ? 'green' : 'blue'}>
+                        {v}
+                      </Tag>
                     ),
                   },
                   { title: t('identifier'), dataIndex: 'identifier' },

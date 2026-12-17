@@ -60,7 +60,9 @@ export interface CustomerProfileDto {
   readonly id: number
   readonly tenantId: number
   readonly customerNo: string
-  readonly email: string
+  readonly email?: string | null
+  readonly phoneE164?: string | null
+  readonly phoneVerified?: boolean
   readonly nickname: string
   readonly avatarUrl: string
   readonly locale: string

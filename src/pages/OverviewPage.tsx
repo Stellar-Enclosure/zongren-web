@@ -159,6 +159,7 @@ export function OverviewPage() {
 
   const formatSourceLabel = (code: string): string => {
     if (code === 'EMAIL_OTP') return t('sourceEmailOtp')
+    if (code === 'MOBILE_OTP') return t('sourceMobileOtp')
     if (code === 'EMAIL_PASSWORD') return t('sourceEmailPassword')
     if (code === 'OAUTH2_PKCE') return t('sourceOauthPkce')
     return code

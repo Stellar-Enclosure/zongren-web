@@ -37,6 +37,15 @@ import { buildZongrenCatalogPages, matchZongrenRoute } from './workbench/routes'
 const OverviewPage = lazy(() =>
   import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })),
 )
+const HostedAuthPage = lazy(() =>
+  import('./pages/HostedAuthPage').then((m) => ({ default: m.HostedAuthPage })),
+)
+
+const hostedAuthFallback = (
+  <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
+    <Spin />
+  </div>
+)
 
 const configuredBase: string = import.meta.env.VITE_BASE_PATH ?? import.meta.env.BASE_URL ?? '/'
 const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '/')
@@ -146,6 +155,38 @@ const businessRoutes = [
 const standaloneRoutes = [
   { path: LOGIN_CALLBACK, element: <OidcCallbackView /> },
   { path: POPUP_CALLBACK, element: <OidcPopupView /> },
+  {
+    path: '/auth/authorize',
+    element: (
+      <Suspense fallback={hostedAuthFallback}>
+        <HostedAuthPage mode="authorize" />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/auth/login',
+    element: (
+      <Suspense fallback={hostedAuthFallback}>
+        <HostedAuthPage mode="login" />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/auth/register',
+    element: (
+      <Suspense fallback={hostedAuthFallback}>
+        <HostedAuthPage mode="register" />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/auth/reset-password',
+    element: (
+      <Suspense fallback={hostedAuthFallback}>
+        <HostedAuthPage mode="reset" />
+      </Suspense>
+    ),
+  },
   {
     path: '/',
     element: (
