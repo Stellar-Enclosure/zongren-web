@@ -51,8 +51,15 @@ function createFetchMock(recorded: RecordedCall[]) {
         headers: { 'Content-Type': 'application/json' },
       })
 
-    if (url.includes('/tianshu/api/v1/tianshu/i18n/public/bundle')) {
-      return jsonResp({ pageCode: 'common', messages: {} })
+    if (url.includes('/tianshu/api/v1/tianshu/i18n/runtime/pages')) {
+      const parsed = new URL(url, 'http://localhost')
+      const reqLocale = parsed.searchParams.get('locale') || 'zh-CN'
+      return jsonResp({
+        locale: reqLocale,
+        defaultLocale: 'zh-CN',
+        pages: {},
+        elements: {},
+      })
     }
     if (url.includes('/api/v1/zongren/admin/overview')) {
       const parsedUrl = new URL(url, 'http://localhost')
@@ -359,6 +366,14 @@ describe('Zongren Admin Workbench', () => {
       (c) => c.url.includes('/api/v1/zongren/admin/overview') && c.acceptLanguage === 'en-US',
     )
     expect(overviewEnCall).toBeDefined()
+
+    const runtimeI18nEnCall = recordedCalls.find(
+      (c) =>
+        c.url.includes('/tianshu/api/v1/tianshu/i18n/runtime/pages?') &&
+        c.url.includes('locale=en-US') &&
+        c.url.includes('appCode=zongren'),
+    )
+    expect(runtimeI18nEnCall).toBeDefined()
   })
 
   it('renders Customer Directory via unified WorkspaceList + WorkspaceTable, opens 360 drawer, and freezes customer', async () => {

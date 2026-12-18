@@ -52,6 +52,7 @@ const basePath = configuredBase === '/' ? '/' : configuredBase.replace(/\/?$/, '
 
 function OidcCallbackView() {
   const navigate = useNavigate()
+  const { isEn } = useZongrenLocale()
   const [errorMsg, setErrorMsg] = useState('')
 
   useEffect(() => {
@@ -67,19 +68,21 @@ function OidcCallbackView() {
         void navigate(res.returnTo || '/overview', { replace: true })
       })
       .catch((err: unknown) =>
-        setErrorMsg(err instanceof Error ? err.message : 'OIDC callback error'),
+        setErrorMsg(
+          err instanceof Error ? err.message : isEn ? 'OIDC callback error' : 'OIDC 回调处理失败',
+        ),
       )
-  }, [navigate])
+  }, [navigate, isEn])
 
   if (errorMsg) {
     return (
       <Result
         status="error"
-        title="OIDC Sign-In Failed"
+        title={isEn ? 'OIDC Sign-In Failed' : '登录回调失败'}
         subTitle={errorMsg}
         extra={
           <Button type="primary" onClick={() => void navigate('/overview', { replace: true })}>
-            Back
+            {isEn ? 'Back' : '返回工作台'}
           </Button>
         }
       />
