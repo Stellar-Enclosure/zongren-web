@@ -14,7 +14,7 @@ export interface ZongrenRouteDefinition {
 export const zongrenWorkbenchRoutes: readonly ZongrenRouteDefinition[] = [
   {
     pageId: 'zongren.page.overview',
-    pattern: '/overview',
+    pattern: '/workbench',
     labelZh: '用户经营概览',
     labelEn: 'Consumer Overview',
   },
@@ -44,7 +44,7 @@ export function matchZongrenRoute(rawPath: string): ZongrenRouteDefinition | nul
   if (!validateRelativeRoutePath(rawPath)) return null
   const normalized = rawPath.length > 1 && rawPath.endsWith('/') ? rawPath.slice(0, -1) : rawPath
   const canonical =
-    normalized === '/' || normalized === '/workbench' ? '/overview' : normalized
+    normalized === '/' || normalized === '/overview' ? '/workbench' : normalized
   return zongrenWorkbenchRoutes.find((r) => r.pattern === canonical) ?? null
 }
 

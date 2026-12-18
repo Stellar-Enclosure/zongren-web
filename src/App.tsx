@@ -137,7 +137,7 @@ function RequireZongrenStaffAuth({ children }: { readonly children: ReactNode })
 
 const businessRoutes = [
   {
-    path: 'overview',
+    path: 'workbench',
     element: (
       <Suspense
         fallback={
@@ -150,6 +150,7 @@ const businessRoutes = [
       </Suspense>
     ),
   },
+  { path: 'overview', element: <Navigate to="/workbench" replace /> },
   { path: 'customers', element: <CustomersPage /> },
   { path: 'client-apps', element: <ClientAppsPage /> },
   { path: 'sessions', element: <SessionsPage /> },
@@ -200,10 +201,9 @@ const standaloneRoutes = [
       </AuthProvider>
     ),
     children: [
-      { index: true, element: <Navigate to="/overview" replace /> },
-      { path: 'workbench', element: <Navigate to="/overview" replace /> },
+      { index: true, element: <Navigate to="/workbench" replace /> },
       ...businessRoutes,
-      { path: '*', element: <Navigate to="/overview" replace /> },
+      { path: '*', element: <Navigate to="/workbench" replace /> },
     ],
   },
 ]
@@ -351,7 +351,9 @@ export function App() {
                     }
                     const rawPath = presentation.target.path
                     const canonicalPath =
-                      rawPath === '/' || rawPath === '/workbench' ? '/overview' : rawPath
+                      !rawPath || rawPath === '/' || rawPath === '/overview' || rawPath === '/workbench'
+                        ? '/workbench'
+                        : rawPath
                     const matched = matchZongrenRoute(canonicalPath)
                     if (!matched) {
                       return { ok: false, code: 'NOT_FOUND' }
@@ -372,7 +374,6 @@ export function App() {
             ),
             children: [
               { path: '__workbench/idle', element: null },
-              { path: 'workbench', element: <Navigate to="/overview" replace /> },
               ...businessRoutes,
             ],
           },

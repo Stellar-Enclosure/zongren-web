@@ -28,7 +28,7 @@ export function ZongrenLayout() {
       {
         key: 'overview',
         label: t('navOverview'),
-        path: '/overview',
+        path: '/workbench',
         icon: <DashboardOutlined />,
       },
       {
