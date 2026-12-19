@@ -1,4 +1,5 @@
 import {
+  DashboardLoading,
   EmbeddedWorkbench,
   useEmbeddedWorkbench,
   useT,
@@ -17,6 +18,7 @@ import {
   createMemoryRouter,
   Navigate,
   RouterProvider,
+  useLocation,
   useNavigate,
   useParams,
 } from 'react-router-dom'
@@ -41,9 +43,26 @@ const HostedAuthPage = lazy(() =>
   import('./pages/HostedAuthPage').then((m) => ({ default: m.HostedAuthPage })),
 )
 
+const centeredSpinStyle = {
+  flex: '1 1 0%',
+  width: '100%',
+  height: '100%',
+  minHeight: 320,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 24,
+  boxSizing: 'border-box' as const,
+}
+
+const isDashboardPath = (pathname: string): boolean => {
+  const normalized = pathname.replace(/\/+$/, '') || '/'
+  return normalized === '/' || normalized === '/workbench' || normalized === '/dashboard' || normalized === '/overview'
+}
+
 const hostedAuthFallback = (
-  <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-    <Spin />
+  <div role="status" aria-live="polite" style={centeredSpinStyle}>
+    <Spin size="large" />
   </div>
 )
 
@@ -89,20 +108,21 @@ function OidcCallbackView() {
     )
   }
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-      <Spin />
+    <div role="status" aria-live="polite" style={centeredSpinStyle}>
+      <Spin size="large" description={isEn ? 'Completing sign-in...' : '正在完成身份认证...'} />
     </div>
   )
 }
 
 function OidcPopupView() {
   const { registrationId = '' } = useParams()
+  const { isEn } = useZongrenLocale()
   useEffect(() => {
     relayPopupCallback(registrationId)
   }, [registrationId])
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 80 }}>
-      <Spin />
+    <div role="status" aria-live="polite" style={centeredSpinStyle}>
+      <Spin size="large" description={isEn ? 'Syncing authentication state...' : '正在同步认证状态...'} />
     </div>
   )
 }
@@ -110,11 +130,26 @@ function OidcPopupView() {
 function RequireZongrenStaffAuth({ children }: { readonly children: ReactNode }) {
   const { loading, authorized, error, login } = useAuth()
   const t = useT('common')
+  const { pathname } = useLocation()
 
   if (loading) {
+    const description = t('loadingWorkbench')
+    if (isDashboardPath(pathname)) {
+      return (
+        <div style={{ width: '100%', height: '100%', padding: 12, boxSizing: 'border-box', overflowY: 'auto' }}>
+          <DashboardLoading
+            loading
+            description={description}
+            kpiCount={6}
+            chartColumns={[16, 8]}
+            tableColumns={[12, 12]}
+          />
+        </div>
+      )
+    }
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 120 }}>
-        <Spin description={t('loadingWorkbench')} />
+      <div role="status" aria-live="polite" style={centeredSpinStyle}>
+        <Spin size="large" description={description} />
       </div>
     )
   }
@@ -140,11 +175,14 @@ const businessRoutes = [
     path: 'workbench',
     element: (
       <Suspense
-        fallback={
-          <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 96 }}>
-            <Spin />
-          </div>
-        }
+        fallback={(
+          <DashboardLoading
+            loading
+            kpiCount={6}
+            chartColumns={[16, 8]}
+            tableColumns={[12, 12]}
+          />
+        )}
       >
         <OverviewPage />
       </Suspense>
