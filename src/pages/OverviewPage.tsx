@@ -8,7 +8,7 @@ import {
   RiseOutlined,
   TeamOutlined,
 } from '@ant-design/icons'
-import { useT } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { DashboardLoading, useT } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
@@ -273,9 +273,17 @@ export function OverviewPage() {
         />
       )}
 
+      <DashboardLoading
+        loading={query.isLoading && !query.data}
+        refreshing={query.isFetching && Boolean(query.data)}
+        kpiCount={6}
+        chartColumns={[16, 8]}
+        tableColumns={[12, 12]}
+      >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <Row gutter={[12, 12]}>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" loading={query.isLoading}>
+          <Card size="small">
             <Statistic
               title={t('totalCustomers')}
               value={totalCustomers}
@@ -287,7 +295,7 @@ export function OverviewPage() {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" loading={query.isLoading}>
+          <Card size="small">
             <Statistic
               title={t('activeCustomers')}
               value={activeCustomers}
@@ -299,7 +307,7 @@ export function OverviewPage() {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" loading={query.isLoading}>
+          <Card size="small">
             <Statistic
               title={t('eduScholars')}
               value={eduVerified}
@@ -311,7 +319,7 @@ export function OverviewPage() {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" loading={query.isLoading}>
+          <Card size="small">
             <Statistic
               title={t('active7d')}
               value={active7d}
@@ -323,7 +331,7 @@ export function OverviewPage() {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" loading={query.isLoading}>
+          <Card size="small">
             <Statistic
               title={t('todayNew')}
               value={todayNew}
@@ -335,7 +343,7 @@ export function OverviewPage() {
           </Card>
         </Col>
         <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card size="small" loading={query.isLoading}>
+          <Card size="small">
             <Statistic
               title={t('onlineDevices')}
               value={onlineSessions}
@@ -350,7 +358,7 @@ export function OverviewPage() {
 
       <Row gutter={[12, 12]}>
         <Col xs={24} lg={16}>
-          <Card size="small" title={t('trendTitle')} loading={query.isLoading}>
+          <Card size="small" title={t('trendTitle')}>
             {trendData.length > 0 ? (
               <Area
                 data={trendData}
@@ -381,7 +389,6 @@ export function OverviewPage() {
           <Card
             size="small"
             title={t('structureTitle')}
-            loading={query.isLoading}
             extra={
               <Segmented<StructureDimension>
                 size="small"
@@ -436,7 +443,7 @@ export function OverviewPage() {
 
       <Row gutter={[12, 12]}>
         <Col xs={24} lg={12}>
-          <Card size="small" title={t('appComparisonTitle')} loading={query.isLoading}>
+          <Card size="small" title={t('appComparisonTitle')}>
             {appComparisonData.length > 0 ? (
               <Column
                 data={appComparisonData}
@@ -466,7 +473,6 @@ export function OverviewPage() {
           <Card
             size="small"
             title={t('terminalTitle')}
-            loading={query.isLoading}
             extra={
               <Segmented<TerminalDimension>
                 size="small"
@@ -506,7 +512,7 @@ export function OverviewPage() {
 
       <Row gutter={[12, 12]}>
         <Col xs={24} lg={12}>
-          <Card size="small" title={t('registerSourceTitle')} loading={query.isLoading}>
+          <Card size="small" title={t('registerSourceTitle')}>
             <Table<MetricCountItemDto>
               rowKey="code"
               size="small"
@@ -519,7 +525,7 @@ export function OverviewPage() {
         </Col>
 
         <Col xs={24} lg={12}>
-          <Card size="small" title={t('topEduDomainsTitle')} loading={query.isLoading}>
+          <Card size="small" title={t('topEduDomainsTitle')}>
             <Table<MetricCountItemDto>
               rowKey="code"
               size="small"
@@ -531,6 +537,8 @@ export function OverviewPage() {
           </Card>
         </Col>
       </Row>
+      </div>
+      </DashboardLoading>
     </section>
   )
 }
