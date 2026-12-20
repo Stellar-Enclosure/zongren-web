@@ -1,3 +1,4 @@
+import { DEFAULT_WORKSPACE_PAGE_SIZE } from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { buildZongrenAuthHeaders } from '../auth/zongrenAuth'
 import { getActiveZongrenLocale } from '../i18n/locale'
 import { readApiBaseUrl } from '../runtimeConfig'
@@ -256,7 +257,7 @@ export function fetchAdminCustomers(
   if (typeof params.eduVerified === 'boolean') qs.set('eduVerified', String(params.eduVerified))
   if (params.appCode?.trim()) qs.set('appCode', params.appCode.trim())
   qs.set('pageNo', String(params.pageNo ?? 1))
-  qs.set('pageSize', String(params.pageSize ?? 20))
+  qs.set('pageSize', String(params.pageSize ?? DEFAULT_WORKSPACE_PAGE_SIZE))
   return requestAdminApi<ZongrenPageResult<CustomerProfileDto>>(`/customers?${qs.toString()}`, {
     signal,
   })

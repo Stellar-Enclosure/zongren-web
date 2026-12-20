@@ -1,4 +1,6 @@
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   useT,
   WorkspaceEllipsisText,
   WorkspaceList,
@@ -31,7 +33,7 @@ function formatUtc(iso: string | null | undefined, locale: string): string {
 export function SessionsPage() {
   const tCommon = useT('common')
   const t = useT('zongren.sessions')
-  const { locale } = useZongrenLocale()
+  const { locale, isEn } = useZongrenLocale()
   const { canRevokeSession } = useAuth()
   const { message } = AntdApp.useApp()
   const queryClient = useQueryClient()
@@ -43,7 +45,7 @@ export function SessionsPage() {
   const [activeOnly, setActiveOnly] = useState(true)
   const [channelFilter, setChannelFilter] = useState('')
   const [pageNo, setPageNo] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(DEFAULT_WORKSPACE_PAGE_SIZE)
 
   const sessionsQuery = useQuery({
     queryKey: ['zongren', 'sessions', locale, email, appCode, activeOnly],
@@ -251,63 +253,86 @@ export function SessionsPage() {
         ariaLabel={t('title')}
         preserveTableOnEmpty
         search={{
-          items: [
-            <Input
-              key="email"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('emailPlaceholder')}
-              value={emailInput}
-              onChange={(e) => {
-                const v = e.target.value
-                setEmailInput(v)
-                if (!v) {
-                  setEmail('')
-                  setPageNo(1)
-                }
-              }}
-            />,
-            <Input
-              key="appCode"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('appCodePlaceholder')}
-              value={appCodeInput}
-              onChange={(e) => {
-                const v = e.target.value
-                setAppCodeInput(v)
-                if (!v) {
-                  setAppCode('')
-                  setPageNo(1)
-                }
-              }}
-            />,
-            <Select
-              key="state"
-              style={{ width: '100%' }}
-              aria-label={t('stateFilter')}
-              value={activeOnly ? 'ONLINE' : 'ALL'}
-              onChange={(val) => {
-                setActiveOnly(val === 'ONLINE')
-                setPageNo(1)
-              }}
-              options={[
-                { label: t('activeOnlyOption'), value: 'ONLINE' },
-                { label: t('allSessionsOption'), value: 'ALL' },
-              ]}
-            />,
-            <Select
-              key="channel"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('channelFilter')}
-              value={channelFilter || undefined}
-              onChange={(val) => {
-                setChannelFilter(val ?? '')
-                setPageNo(1)
-              }}
-              options={[...CHANNEL_OPTIONS]}
-            />,
+          fields: [
+            {
+              key: 'email',
+              label: t('emailPlaceholder'),
+              control: (
+                <Input
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Enter' : '请输入'}
+                  aria-label={t('emailPlaceholder')}
+                  value={emailInput}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setEmailInput(v)
+                    if (!v) {
+                      setEmail('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'appCode',
+              label: t('appCodePlaceholder'),
+              control: (
+                <Input
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Enter' : '请输入'}
+                  aria-label={t('appCodePlaceholder')}
+                  value={appCodeInput}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setAppCodeInput(v)
+                    if (!v) {
+                      setAppCode('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'state',
+              label: t('stateFilter'),
+              control: (
+                <Select
+                  style={{ width: '100%' }}
+                  aria-label={t('stateFilter')}
+                  value={activeOnly ? 'ONLINE' : 'ALL'}
+                  onChange={(val) => {
+                    setActiveOnly(val === 'ONLINE')
+                    setPageNo(1)
+                  }}
+                  options={[
+                    { label: t('activeOnlyOption'), value: 'ONLINE' },
+                    { label: t('allSessionsOption'), value: 'ALL' },
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'channel',
+              label: t('channelFilter'),
+              control: (
+                <Select
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Select' : '请选择'}
+                  aria-label={t('channelFilter')}
+                  value={channelFilter || undefined}
+                  onChange={(val) => {
+                    setChannelFilter(val ?? '')
+                    setPageNo(1)
+                  }}
+                  options={[...CHANNEL_OPTIONS]}
+                />
+              ),
+            },
           ],
           loading: sessionsQuery.isFetching,
           searchLabel: tCommon('search'),
@@ -337,7 +362,7 @@ export function SessionsPage() {
           pageSize,
           total: filteredSessions.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50, 100],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

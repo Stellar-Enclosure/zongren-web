@@ -87,6 +87,7 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
     },
     'zongren.customers': {
       title: 'C 端用户目录',
+      keywordLabel: '关键词',
       keywordPlaceholder: '客户编号 / 邮箱 / 手机号 / 昵称',
       statusFilter: '状态',
       eduFilter: '学术认证',
@@ -128,6 +129,7 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
     },
     'zongren.clients': {
       title: '消费端应用接入',
+      keywordLabel: '关键词',
       keywordPlaceholder: '应用编码 / Client ID / 名称',
       statusFilter: '状态',
       channelFilter: '终端渠道',
@@ -319,6 +321,7 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
     },
     'zongren.customers': {
       title: 'Customer Directory',
+      keywordLabel: 'Keyword',
       keywordPlaceholder: 'UID / email / phone / nickname',
       statusFilter: 'Status',
       eduFilter: 'Academic',
@@ -360,6 +363,7 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
     },
     'zongren.clients': {
       title: 'Client Applications',
+      keywordLabel: 'Keyword',
       keywordPlaceholder: 'App code / Client ID / name',
       statusFilter: 'Status',
       channelFilter: 'Channel',

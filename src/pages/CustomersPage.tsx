@@ -1,4 +1,6 @@
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   useT,
   WorkspaceEllipsisText,
   WorkspaceList,
@@ -42,7 +44,7 @@ function formatUtcTimestamp(iso: string | null | undefined, locale: string): str
 export function CustomersPage() {
   const tCommon = useT('common')
   const t = useT('zongren.customers')
-  const { locale } = useZongrenLocale()
+  const { locale, isEn } = useZongrenLocale()
   const { canManageCustomerStatus, canRevokeSession } = useAuth()
   const { message } = AntdApp.useApp()
   const queryClient = useQueryClient()
@@ -54,7 +56,7 @@ export function CustomersPage() {
   const [appCodeInput, setAppCodeInput] = useState('')
   const [appCode, setAppCode] = useState('')
   const [pageNo, setPageNo] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(DEFAULT_WORKSPACE_PAGE_SIZE)
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null)
 
   const eduBool = eduFilter === 'EDU' ? true : eduFilter === 'STANDARD' ? false : undefined
@@ -304,61 +306,85 @@ export function CustomersPage() {
         ariaLabel={t('title')}
         preserveTableOnEmpty
         search={{
-          items: [
-            <Input
-              key="keyword"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('keywordPlaceholder')}
-              value={keywordInput}
-              onChange={(e) => {
-                const v = e.target.value
-                setKeywordInput(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
-            <Select
-              key="status"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('statusFilter')}
-              value={statusFilter || undefined}
-              onChange={(val) => {
-                setStatusFilter(val ?? '')
-                setPageNo(1)
-              }}
-              options={statusFilterOptions}
-            />,
-            <Select
-              key="edu"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('eduFilter')}
-              value={eduFilter || undefined}
-              onChange={(val) => {
-                setEduFilter(val ?? '')
-                setPageNo(1)
-              }}
-              options={eduFilterOptions}
-            />,
-            <Input
-              key="appCode"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('appCodePlaceholder')}
-              value={appCodeInput}
-              onChange={(e) => {
-                const v = e.target.value
-                setAppCodeInput(v)
-                if (!v) {
-                  setAppCode('')
-                  setPageNo(1)
-                }
-              }}
-            />,
+          fields: [
+            {
+              key: 'keyword',
+              label: t('keywordLabel'),
+              control: (
+                <Input
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={t('keywordPlaceholder')}
+                  aria-label={t('keywordLabel')}
+                  value={keywordInput}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setKeywordInput(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'status',
+              label: t('statusFilter'),
+              control: (
+                <Select
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Select' : '请选择'}
+                  aria-label={t('statusFilter')}
+                  value={statusFilter || undefined}
+                  onChange={(val) => {
+                    setStatusFilter(val ?? '')
+                    setPageNo(1)
+                  }}
+                  options={statusFilterOptions}
+                />
+              ),
+            },
+            {
+              key: 'edu',
+              label: t('eduFilter'),
+              control: (
+                <Select
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Select' : '请选择'}
+                  aria-label={t('eduFilter')}
+                  value={eduFilter || undefined}
+                  onChange={(val) => {
+                    setEduFilter(val ?? '')
+                    setPageNo(1)
+                  }}
+                  options={eduFilterOptions}
+                />
+              ),
+            },
+            {
+              key: 'appCode',
+              label: t('appCodePlaceholder'),
+              control: (
+                <Input
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Enter' : '请输入'}
+                  aria-label={t('appCodePlaceholder')}
+                  value={appCodeInput}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setAppCodeInput(v)
+                    if (!v) {
+                      setAppCode('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
           ],
           loading: listQuery.isFetching,
           searchLabel: tCommon('search'),
@@ -380,7 +406,7 @@ export function CustomersPage() {
           pageSize,
           total,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50, 100],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)

@@ -1,5 +1,7 @@
 import { PlusOutlined } from '@ant-design/icons'
 import {
+  DEFAULT_WORKSPACE_PAGE_SIZE,
+  DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
   useT,
   WorkspaceEllipsisText,
   WorkspaceList,
@@ -56,7 +58,7 @@ export function ClientAppsPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [channelFilter, setChannelFilter] = useState('')
   const [pageNo, setPageNo] = useState(1)
-  const [pageSize, setPageSize] = useState(20)
+  const [pageSize, setPageSize] = useState(DEFAULT_WORKSPACE_PAGE_SIZE)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingApp, setEditingApp] = useState<ClientAppDto | null>(null)
@@ -319,46 +321,64 @@ export function ClientAppsPage() {
         ariaLabel={t('title')}
         preserveTableOnEmpty
         search={{
-          items: [
-            <Input
-              key="keyword"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('keywordPlaceholder')}
-              value={keywordInput}
-              onChange={(e) => {
-                const v = e.target.value
-                setKeywordInput(v)
-                if (!v) {
-                  setKeyword('')
-                  setPageNo(1)
-                }
-              }}
-            />,
-            <Select
-              key="status"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('statusFilter')}
-              value={statusFilter || undefined}
-              onChange={(val) => {
-                setStatusFilter(val ?? '')
-                setPageNo(1)
-              }}
-              options={statusFilterOptions}
-            />,
-            <Select
-              key="channel"
-              allowClear
-              style={{ width: '100%' }}
-              placeholder={t('channelFilter')}
-              value={channelFilter || undefined}
-              onChange={(val) => {
-                setChannelFilter(val ?? '')
-                setPageNo(1)
-              }}
-              options={[...CHANNEL_OPTIONS]}
-            />,
+          fields: [
+            {
+              key: 'keyword',
+              label: t('keywordLabel'),
+              control: (
+                <Input
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={t('keywordPlaceholder')}
+                  aria-label={t('keywordLabel')}
+                  value={keywordInput}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    setKeywordInput(v)
+                    if (!v) {
+                      setKeyword('')
+                      setPageNo(1)
+                    }
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'status',
+              label: t('statusFilter'),
+              control: (
+                <Select
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Select' : '请选择'}
+                  aria-label={t('statusFilter')}
+                  value={statusFilter || undefined}
+                  onChange={(val) => {
+                    setStatusFilter(val ?? '')
+                    setPageNo(1)
+                  }}
+                  options={statusFilterOptions}
+                />
+              ),
+            },
+            {
+              key: 'channel',
+              label: t('channelFilter'),
+              control: (
+                <Select
+                  allowClear
+                  style={{ width: '100%' }}
+                  placeholder={isEn ? 'Select' : '请选择'}
+                  aria-label={t('channelFilter')}
+                  value={channelFilter || undefined}
+                  onChange={(val) => {
+                    setChannelFilter(val ?? '')
+                    setPageNo(1)
+                  }}
+                  options={[...CHANNEL_OPTIONS]}
+                />
+              ),
+            },
           ],
           loading: appsQuery.isFetching,
           searchLabel: tCommon('search'),
@@ -401,7 +421,7 @@ export function ClientAppsPage() {
           pageSize,
           total: filteredApps.length,
           showSizeChanger: true,
-          pageSizeOptions: [10, 20, 50],
+          pageSizeOptions: DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
           onChange: (nextPage, nextSize) => {
             if (nextSize !== pageSize) {
               setPageSize(nextSize)
