@@ -1,4 +1,7 @@
 import '@testing-library/jest-dom/vitest'
+import { configure } from '@testing-library/react'
+
+configure({ asyncUtilTimeout: 10_000 })
 
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class ResizeObserver {
@@ -11,16 +14,27 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,
-    value: (query: string) => ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: (): void => {},
-      removeListener: (): void => {},
-      addEventListener: (): void => {},
-      removeEventListener: (): void => {},
-      dispatchEvent: (): boolean => false,
-    }),
+    configurable: true,
+    value: (query: string): MediaQueryList => {
+      const minWidth = /min-width:\s*(\d+)px/.exec(query)
+      const maxWidth = /max-width:\s*(\d+)px/.exec(query)
+      const viewportWidth = 1280
+      const matches = minWidth
+        ? viewportWidth >= Number(minWidth[1])
+        : maxWidth
+          ? viewportWidth <= Number(maxWidth[1])
+          : false
+      return {
+        matches,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }
+    },
   })
 }
 

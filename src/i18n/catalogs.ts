@@ -1,7 +1,10 @@
-export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string, string>>> = {
+import type { StellarI18nCatalogs } from '@stellar-enclosure/stellar-enclosure-web-shared'
+
+export const zongrenCatalogs: StellarI18nCatalogs = {
   'zh-CN': {
     common: {
       platformTitle: '宗人',
+      platformShort: '宗人',
       navOverview: '用户经营概览',
       navCustomers: 'C 端用户目录',
       navClientApps: '消费端应用接入',
@@ -12,9 +15,12 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
       version: '版本',
       connected: '已连接',
       tenantPrefix: '租户',
+      tenantLabel: '租户',
       signOut: '退出登录',
       signInPortal: '前往工作台登录',
       authRequiredDesc: '请先登录企业账号',
+      authPromptSubTitle: '请先登录企业账号',
+      authLoading: '加载中...',
       loadingWorkbench: '加载中...',
       refresh: '刷新',
       retry: '重试',
@@ -236,6 +242,7 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
   'en-US': {
     common: {
       platformTitle: 'Zongren',
+      platformShort: 'Zongren',
       navOverview: 'Consumer Overview',
       navCustomers: 'Customer Directory',
       navClientApps: 'Client Applications',
@@ -246,9 +253,12 @@ export const ZONGREN_I18N_RESOURCES: Record<string, Record<string, Record<string
       version: 'Version',
       connected: 'Connected',
       tenantPrefix: 'Tenant',
+      tenantLabel: 'Tenant',
       signOut: 'Sign Out',
       signInPortal: 'Sign In via Portal',
       authRequiredDesc: 'Please sign in with your staff account',
+      authPromptSubTitle: 'Please sign in with your staff account',
+      authLoading: 'Loading...',
       loadingWorkbench: 'Loading...',
       refresh: 'Refresh',
       retry: 'Retry',

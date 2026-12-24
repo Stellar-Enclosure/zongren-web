@@ -1,15 +1,24 @@
-import { I18nProvider } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  bridgeOk,
+  buildStellarConsoleCatalogPages,
+  resetTianquanSessionForTest,
+  StellarApiError,
+  TIANSHU_LOCALE_STORAGE_KEY,
+  type AppCatalogUpdate,
+  type StellarTianquanAuthBridge,
+  type StellarWindowRuntimeConfig,
+  type TianshuLocaleHost,
+  type WorkbenchHost,
+  type WorkbenchPort,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fetchZongrenOverview } from '../features/overview/api'
+import { zongrenApiClient } from '../features/shared/apiClient'
+import { zongrenI18n } from '../i18n'
+import { ZONGREN_ACTION_CODES, ZONGREN_PAGE_CODES } from '../permissions/codes'
 import App from './App'
-import { resetZongrenAuthForTests } from './auth/zongrenAuth'
-import {
-  bootstrapZongrenI18n,
-  LOCALE_STORAGE_KEY,
-  resetRemoteBundleCacheForTests,
-} from './i18n/locale'
-import type { TianshuLocaleHost } from './runtimeConfig'
+import { ZONGREN_CONSOLE_PAGES } from './pages'
 
 vi.mock('@ant-design/charts', () => {
   const makeChartMock = (chartName: string) =>
@@ -29,6 +38,19 @@ vi.mock('@ant-design/charts', () => {
   }
 })
 
+interface TestWujieWindow extends Window {
+  __STELLAR_TIANQUAN_AUTH__?: StellarTianquanAuthBridge
+  __STELLAR_CONFIG__?: StellarWindowRuntimeConfig
+  __POWERED_BY_WUJIE__?: boolean
+  $wujie?: {
+    props?: {
+      embedded?: boolean
+      workbenchHost?: WorkbenchHost
+      tianshuLocaleHost?: TianshuLocaleHost
+    }
+  }
+}
+
 interface RecordedCall {
   readonly url: string
   readonly method: string
@@ -38,11 +60,12 @@ interface RecordedCall {
 
 function createFetchMock(recorded: RecordedCall[]) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
     const method = (init?.method ?? 'GET').toUpperCase()
     const headers = new Headers(init?.headers)
     const acceptLanguage = headers.get('Accept-Language')
-    const rawBody = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
+    const rawBody: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
     recorded.push({ url, method, acceptLanguage, body: rawBody })
 
     const jsonResp = (data: unknown) =>
@@ -50,6 +73,19 @@ function createFetchMock(recorded: RecordedCall[]) {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
+
+    if (url.includes('/tianquan/api/v1/tianquan/me/permissions')) {
+      return jsonResp({
+        tenantId: 1,
+        tenantCode: 'control',
+        superAdmin: true,
+        username: 'zongren-ops',
+        realName: '宗人运营管理员',
+        subscribedApps: ['zongren'],
+        pageCodes: Object.values(ZONGREN_PAGE_CODES),
+        actionCodes: Object.values(ZONGREN_ACTION_CODES),
+      })
+    }
 
     if (url.includes('/tianshu/api/v1/tianshu/i18n/runtime/pages')) {
       const parsed = new URL(url, 'http://localhost')
@@ -268,17 +304,9 @@ function createFetchMock(recorded: RecordedCall[]) {
   })
 }
 
-function renderWorkbenchApp() {
-  const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  })
-  return render(
-    <I18nProvider>
-      <QueryClientProvider client={qc}>
-        <App />
-      </QueryClientProvider>
-    </I18nProvider>,
-  )
+function renderZongrenApp(initialPath = '/zongren/overview', workbenchHost?: WorkbenchHost) {
+  window.history.replaceState({}, '', initialPath)
+  return render(<App workbenchHost={workbenchHost} queryRetry={false} />)
 }
 
 function assertUnifiedWorkspaceListRegions(container: HTMLElement) {
@@ -290,28 +318,59 @@ function assertUnifiedWorkspaceListRegions(container: HTMLElement) {
   expect(container.querySelector('[data-workspace-table="true"]')).not.toBeNull()
 }
 
-describe('Zongren Admin Workbench', () => {
+describe('Zongren Unified Console Shell, Hosted Auth Public Routes, and Admin Workbench', () => {
   let recordedCalls: RecordedCall[] = []
 
-  beforeEach(() => {
+  beforeEach(async () => {
     recordedCalls = []
     window.localStorage.clear()
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'zh-CN')
-    delete window.$wujie
-    resetZongrenAuthForTests()
-    resetRemoteBundleCacheForTests()
-    bootstrapZongrenI18n()
+    window.localStorage.setItem(TIANSHU_LOCALE_STORAGE_KEY, 'zh-CN')
+    delete (window as TestWujieWindow).$wujie
+    delete (window as TestWujieWindow).__STELLAR_TIANQUAN_AUTH__
+    delete (window as TestWujieWindow).__STELLAR_CONFIG__
+    delete (window as TestWujieWindow).__POWERED_BY_WUJIE__
+    resetTianquanSessionForTest()
+    zongrenI18n.resetForTest()
     vi.stubGlobal('fetch', createFetchMock(recordedCalls))
+    await zongrenI18n.ensureInitialized()
   })
 
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
-    delete window.$wujie
+    delete (window as TestWujieWindow).$wujie
+    delete (window as TestWujieWindow).__STELLAR_TIANQUAN_AUTH__
+    delete (window as TestWujieWindow).__STELLAR_CONFIG__
+    delete (window as TestWujieWindow).__POWERED_BY_WUJIE__
   })
 
-  it('renders Consumer Overview analytics charts without exposing internal integration details and switches locale', async () => {
-    window.history.replaceState({}, '', '/zongren/overview')
+  it('publishes all 4 localized workbench catalog pages for zongren', () => {
+    const zhPages = buildStellarConsoleCatalogPages(ZONGREN_CONSOLE_PAGES, { isEn: false })
+    const enPages = buildStellarConsoleCatalogPages(ZONGREN_CONSOLE_PAGES, { isEn: true })
+
+    expect(zhPages.map((p) => p.pattern)).toEqual([
+      '/workbench',
+      '/customers',
+      '/client-apps',
+      '/sessions',
+    ])
+    expect(zhPages[0]?.label).toBe('用户经营概览')
+    expect(enPages[0]?.label).toBe('Consumer Overview')
+    expect(zhPages[1]?.queryKeys).toEqual(['keyword', 'status', 'appCode'])
+    expect(zhPages[3]?.queryKeys).toEqual(['email', 'appCode'])
+  })
+
+  it('renders public HostedAuthPage routes (/auth/login, /auth/authorize) outside admin auth guard', async () => {
+    // Force unauthenticated staff state (embedded flag disables localDevFallbackProfile)
+    ;(window as TestWujieWindow).__POWERED_BY_WUJIE__ = true
+    renderZongrenApp('/zongren/auth/login')
+
+    expect(await screen.findByTestId('zongren-hosted-auth')).toBeInTheDocument()
+    expect(screen.getByText('登录账号')).toBeInTheDocument()
+    expect(screen.queryByText('前往工作台登录')).not.toBeInTheDocument()
+  })
+
+  it('renders Consumer Overview analytics charts, standalone lang-toggle, and switches locale via tianshuLocaleHost', async () => {
     let bridgeChangeLocale: ((locale: string) => Promise<boolean>) | undefined
     const localeHost: TianshuLocaleHost = {
       getPreferredLocale: () => 'zh-CN',
@@ -320,12 +379,14 @@ describe('Zongren Admin Workbench', () => {
         return () => {}
       },
     }
-    window.$wujie = { props: { tianshuLocaleHost: localeHost } }
+    ;(window as TestWujieWindow).$wujie = { props: { tianshuLocaleHost: localeHost } }
 
-    renderWorkbenchApp()
+    const { container } = renderZongrenApp('/zongren/overview')
 
     await waitFor(() => {
       expect(screen.getByTestId('zongren-overview-report')).toBeInTheDocument()
+      expect(container.querySelector('[data-workbench-app-id="zongren"]')).toBeInTheDocument()
+      expect(screen.getByTestId('zongren-lang-toggle')).toBeInTheDocument()
       expect(screen.getByTestId('antd-chart-area')).toHaveAttribute('data-count', '9')
       expect(screen.getByTestId('antd-chart-pie')).toHaveAttribute('data-count', '2')
       expect(screen.getByTestId('antd-chart-column')).toHaveAttribute('data-count', '3')
@@ -333,7 +394,6 @@ describe('Zongren Admin Workbench', () => {
       expect(screen.getByText('tsinghua.edu.cn')).toBeInTheDocument()
     })
 
-    // Ensure zero sensitive internal integration / protocol cheat-sheet text is leaked
     expect(screen.queryByText(/zongren\.stellar\.internal/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/jwks\.json/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/stellar:zr:sess/i)).not.toBeInTheDocument()
@@ -376,9 +436,58 @@ describe('Zongren Admin Workbench', () => {
     expect(runtimeI18nEnCall).toBeDefined()
   })
 
-  it('renders Customer Directory via unified WorkspaceList + WorkspaceTable, opens 360 drawer, and freezes customer', async () => {
-    window.history.replaceState({}, '', '/zongren/customers')
-    const { container } = renderWorkbenchApp()
+  it('registers catalog and navigates across /workbench, /customers, /client-apps, and /sessions in Wujie EmbeddedWorkbench mode', async () => {
+    let attachedPort: WorkbenchPort | undefined
+    const catalogUpdates: AppCatalogUpdate[] = []
+
+    const workbenchHost: WorkbenchHost = {
+      attach: (port) => {
+        attachedPort = port
+        return bridgeOk()
+      },
+      reportCatalog: (update) => {
+        catalogUpdates.push(update)
+        return bridgeOk()
+      },
+      requestNavigation: () => bridgeOk(),
+    }
+
+    ;(window as TestWujieWindow).__STELLAR_TIANQUAN_AUTH__ = {
+      getAccessToken: () => 'portal-bridge-jwt-token',
+      ensureFreshAccessToken: async () => 'portal-bridge-jwt-token',
+      getTenantCode: () => 'control',
+    }
+    ;(window as TestWujieWindow).$wujie = {
+      props: { embedded: true, workbenchHost },
+    }
+
+    const { container } = renderZongrenApp('/zongren/')
+
+    await waitFor(() => {
+      const readyCatalog = catalogUpdates.find((u) => u.status === 'ready')
+      expect(readyCatalog).toBeDefined()
+      expect(readyCatalog?.pages.map((p) => p.pattern)).toEqual([
+        '/workbench',
+        '/customers',
+        '/client-apps',
+        '/sessions',
+      ])
+    })
+
+    expect(attachedPort).toBeDefined()
+    expect(screen.queryByTestId('zongren-lang-toggle')).toBeNull()
+
+    // Present /customers -> verify WorkspaceList + 360 drawer + freeze action
+    await act(async () => {
+      const res = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 1,
+        tabKey: 'tab-customers',
+        target: { path: '/customers', search: '' },
+        signal: new AbortController().signal,
+      })
+      expect(res).toEqual({ ok: true })
+    })
 
     await waitFor(() => {
       assertUnifiedWorkspaceListRegions(container)
@@ -387,14 +496,12 @@ describe('Zongren Admin Workbench', () => {
     })
 
     fireEvent.click(screen.getByTestId('customer-detail-100001'))
-
     await waitFor(() => {
       expect(screen.getByText('客户 360 档案')).toBeInTheDocument()
       expect(screen.getByText('EDU_EMAIL')).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getByTestId('customer-toggle-status-100001'))
-
     await waitFor(() => {
       const patchCall = recordedCalls.find(
         (c) =>
@@ -404,14 +511,21 @@ describe('Zongren Admin Workbench', () => {
       expect(patchCall).toBeDefined()
       expect(patchCall?.body).toMatchObject({ status: 'SUSPENDED' })
     })
-  })
 
-  it('renders Client Applications and Device Sessions via unified WorkspaceList + WorkspaceTable with actions', async () => {
-    window.history.replaceState({}, '', '/zongren/client-apps')
-    const view = renderWorkbenchApp()
+    // Present /client-apps -> verify WorkspaceList + create modal
+    await act(async () => {
+      const res = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 2,
+        tabKey: 'tab-clients',
+        target: { path: '/client-apps', search: '' },
+        signal: new AbortController().signal,
+      })
+      expect(res).toEqual({ ok: true })
+    })
 
     await waitFor(() => {
-      assertUnifiedWorkspaceListRegions(view.container)
+      assertUnifiedWorkspaceListRegions(container)
       expect(screen.getAllByText('Smart Reader 智能学术阅读器').length).toBeGreaterThan(0)
       expect(screen.getAllByText('smart-reader-desktop').length).toBeGreaterThan(0)
     })
@@ -421,19 +535,24 @@ describe('Zongren Admin Workbench', () => {
       expect(screen.getAllByText('新建应用').length).toBeGreaterThan(0)
     })
 
-    view.unmount()
-    cleanup()
-
-    window.history.replaceState({}, '', '/zongren/sessions')
-    const sessionsView = renderWorkbenchApp()
+    // Present /sessions -> verify WorkspaceList + force revoke
+    await act(async () => {
+      const res = await attachedPort!.present({
+        mode: 'show',
+        navigationId: 3,
+        tabKey: 'tab-sessions',
+        target: { path: '/sessions', search: '' },
+        signal: new AbortController().signal,
+      })
+      expect(res).toEqual({ ok: true })
+    })
 
     await waitFor(() => {
-      assertUnifiedWorkspaceListRegions(sessionsView.container)
+      assertUnifiedWorkspaceListRegions(container)
       expect(screen.getByText('macbook-pro-m4')).toBeInTheDocument()
     })
 
     fireEvent.click(screen.getByTestId('revoke-session-sess-mac-01'))
-
     await waitFor(() => {
       const revokeCall = recordedCalls.find(
         (c) =>
@@ -442,5 +561,31 @@ describe('Zongren Admin Workbench', () => {
       )
       expect(revokeCall).toBeDefined()
     })
+
+    const notFound = await attachedPort!.present({
+      mode: 'show',
+      navigationId: 4,
+      tabKey: 'tab-missing',
+      target: { path: '/non-existent-route', search: '' },
+      signal: new AbortController().signal,
+    })
+    expect(notFound).toEqual({ ok: false, code: 'NOT_FOUND' })
+  })
+
+  it('unwraps zongrenApiClient envelope and throws StellarApiError on failures', async () => {
+    expect(zongrenApiClient.buildUrl('/overview', { days: 14, empty: '' })).toBe(
+      '/zongren/api/v1/zongren/admin/overview?days=14',
+    )
+    ;(window as TestWujieWindow).__STELLAR_CONFIG__ = { apiBaseUrl: '/custom-zongren/' }
+    expect(zongrenApiClient.buildUrl('/client-apps')).toBe(
+      '/custom-zongren/api/v1/zongren/admin/client-apps',
+    )
+    delete (window as TestWujieWindow).__STELLAR_CONFIG__
+
+    const overview = await fetchZongrenOverview(14)
+    expect(overview.totalCustomers).toBe(128)
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })))
+    await expect(zongrenApiClient.get('/client-apps')).rejects.toBeInstanceOf(StellarApiError)
   })
 })

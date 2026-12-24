@@ -1,6 +1,20 @@
-import { getActiveZongrenLocale } from '../i18n/locale'
-import { readApiBaseUrl } from '../runtimeConfig'
-import { ZongrenHttpError, type CustomerProfileDto, type ZongrenApiEnvelope } from './zongrenApi'
+import {
+  createStellarApiClient,
+  readRuntimeApiPrefix,
+  StellarApiError,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
+import { zongrenI18n } from '../../i18n'
+import type { CustomerProfileDto } from '../customers/api'
+
+const DEFAULT_ZONGREN_BASE_PATH = import.meta.env.VITE_BASE_PATH || '/zongren/'
+
+export const zongrenPublicAuthClient = createStellarApiClient({
+  defaultBasePath: DEFAULT_ZONGREN_BASE_PATH,
+  apiPathPrefix: '/api/v1/zongren/app/auth',
+  getLocale: () => zongrenI18n.getLocale(),
+  getAuthHeaders: async () => ({}),
+  refreshToken: async () => null,
+})
 
 export interface PublicClientMetaDto {
   readonly clientId: string
@@ -64,65 +78,15 @@ export interface PkceAuthorizeResponse {
   readonly expiresIn: number
 }
 
-async function requestPublicEnvelope<T>(
-  path: string,
-  options?: {
-    readonly method?: 'GET' | 'POST'
-    readonly body?: unknown
-    readonly signal?: AbortSignal
-  },
-): Promise<T> {
-  const locale = getActiveZongrenLocale()
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    'Accept-Language': locale,
-  }
-  if (options?.body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-  }
-  const base = readApiBaseUrl()
-  const resp = await globalThis.fetch(`${base}${path}`, {
-    method: options?.method ?? 'GET',
-    headers,
-    body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
-    signal: options?.signal,
-  })
-  const rawText = await resp.text()
-  let parsed: ZongrenApiEnvelope<T> | null = null
-  if (rawText) {
-    try {
-      parsed = JSON.parse(rawText) as ZongrenApiEnvelope<T>
-    } catch (err) {
-      void err
-      parsed = null
-    }
-  }
-  if (!resp.ok || (parsed && !parsed.success)) {
-    const status = resp.status || parsed?.code || 500
-    throw new ZongrenHttpError(status, parsed?.message || `Request failed (${status})`)
-  }
-  if (!parsed) {
-    throw new ZongrenHttpError(500, 'Empty response')
-  }
-  return parsed.data
-}
-
 export function fetchPublicClientMeta(
   clientId: string,
   signal?: AbortSignal,
 ): Promise<PublicClientMetaDto> {
-  const qs = new URLSearchParams({ clientId })
-  return requestPublicEnvelope<PublicClientMetaDto>(
-    `/api/v1/zongren/app/auth/client-meta?${qs.toString()}`,
-    { signal },
-  )
+  return zongrenPublicAuthClient.get<PublicClientMetaDto>('/client-meta', { clientId }, signal)
 }
 
 export function sendPublicOtp(payload: PublicSendOtpPayload): Promise<PublicSendOtpResponse> {
-  return requestPublicEnvelope<PublicSendOtpResponse>('/api/v1/zongren/app/auth/send-otp', {
-    method: 'POST',
-    body: payload,
-  })
+  return zongrenPublicAuthClient.post<PublicSendOtpResponse>('/send-otp', payload)
 }
 
 export function loginPublicOtp(payload: {
@@ -133,10 +97,7 @@ export function loginPublicOtp(payload: {
   readonly channel?: string
   readonly deviceId?: string
 }): Promise<PublicAuthTokenResponse> {
-  return requestPublicEnvelope<PublicAuthTokenResponse>('/api/v1/zongren/app/auth/login-otp', {
-    method: 'POST',
-    body: payload,
-  })
+  return zongrenPublicAuthClient.post<PublicAuthTokenResponse>('/login-otp', payload)
 }
 
 export function registerPublicAccount(payload: {
@@ -150,10 +111,7 @@ export function registerPublicAccount(payload: {
   readonly deviceId?: string
   readonly locale?: string
 }): Promise<PublicAuthTokenResponse> {
-  return requestPublicEnvelope<PublicAuthTokenResponse>('/api/v1/zongren/app/auth/register', {
-    method: 'POST',
-    body: payload,
-  })
+  return zongrenPublicAuthClient.post<PublicAuthTokenResponse>('/register', payload)
 }
 
 export function loginPublicPassword(payload: {
@@ -163,10 +121,7 @@ export function loginPublicPassword(payload: {
   readonly channel?: string
   readonly deviceId?: string
 }): Promise<PublicAuthTokenResponse> {
-  return requestPublicEnvelope<PublicAuthTokenResponse>('/api/v1/zongren/app/auth/login', {
-    method: 'POST',
-    body: payload,
-  })
+  return zongrenPublicAuthClient.post<PublicAuthTokenResponse>('/login', payload)
 }
 
 export function resetPublicPassword(payload: {
@@ -176,9 +131,8 @@ export function resetPublicPassword(payload: {
   readonly otpCode: string
   readonly newPassword: string
 }): Promise<void> {
-  return requestPublicEnvelope<void>('/api/v1/zongren/app/auth/reset-password', {
-    method: 'POST',
-    body: payload,
+  return zongrenPublicAuthClient.post<void>('/reset-password', payload, {
+    allowEmptyResponse: true,
   })
 }
 
@@ -186,8 +140,8 @@ export async function authorizePkceCode(
   accessToken: string,
   payload: PkceAuthorizePayload,
 ): Promise<PkceAuthorizeResponse> {
-  const locale = getActiveZongrenLocale()
-  const base = readApiBaseUrl()
+  const locale = zongrenI18n.getLocale()
+  const base = readRuntimeApiPrefix(DEFAULT_ZONGREN_BASE_PATH)
   const resp = await globalThis.fetch(`${base}/oauth2/authorize`, {
     method: 'POST',
     headers: {
@@ -203,8 +157,7 @@ export async function authorizePkceCode(
   if (rawText) {
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>
-    } catch (err) {
-      void err
+    } catch {
       parsed = null
     }
   }
@@ -215,7 +168,7 @@ export async function authorizePkceCode(
         : typeof parsed?.error_description === 'string'
           ? parsed.error_description
           : `Authorize failed (${resp.status})`
-    throw new ZongrenHttpError(resp.status || 500, msg)
+    throw new StellarApiError(resp.status || 500, msg)
   }
   return parsed as unknown as PkceAuthorizeResponse
 }

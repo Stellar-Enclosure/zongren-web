@@ -1,7 +1,9 @@
 import {
   DEFAULT_WORKSPACE_PAGE_SIZE,
   DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
+  usePlatformLocale,
   useT,
+  useTianquanSession,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -10,13 +12,13 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App as AntdApp, Button, Input, Select, Tag } from 'antd'
 import { useMemo, useState } from 'react'
+import { ZONGREN_ACTION_CODES } from '../../permissions/codes'
+import { formatUtcTimestamp } from '../shared/format'
 import {
-  fetchAdminSessions,
-  revokeAdminSession,
+  fetchZongrenSessions,
+  revokeZongrenSession,
   type AdminSessionDto,
-} from '../api/zongrenApi'
-import { useAuth } from '../auth/AuthContext'
-import { useZongrenLocale } from '../i18n/locale'
+} from './api'
 
 const CHANNEL_OPTIONS = [
   { label: 'desktop', value: 'desktop' },
@@ -24,17 +26,12 @@ const CHANNEL_OPTIONS = [
   { label: 'mobile', value: 'mobile' },
 ] as const
 
-function formatUtc(iso: string | null | undefined, locale: string): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(locale)
-}
-
 export function SessionsPage() {
   const tCommon = useT('common')
   const t = useT('zongren.sessions')
-  const { locale, isEn } = useZongrenLocale()
-  const { canRevokeSession } = useAuth()
+  const { locale, isEn } = usePlatformLocale()
+  const { allowsAction } = useTianquanSession()
+  const canRevokeSession = allowsAction(ZONGREN_ACTION_CODES.sessionRevoke)
   const { message } = AntdApp.useApp()
   const queryClient = useQueryClient()
 
@@ -50,7 +47,7 @@ export function SessionsPage() {
   const sessionsQuery = useQuery({
     queryKey: ['zongren', 'sessions', locale, email, appCode, activeOnly],
     queryFn: ({ signal }) =>
-      fetchAdminSessions(
+      fetchZongrenSessions(
         {
           email: email || undefined,
           appCode: appCode || undefined,
@@ -61,7 +58,7 @@ export function SessionsPage() {
   })
 
   const revokeMutation = useMutation({
-    mutationFn: (sessionId: string) => revokeAdminSession(sessionId),
+    mutationFn: (sessionId: string) => revokeZongrenSession(sessionId),
     onSuccess: () => {
       void message.success(t('revokeSuccess'))
       void queryClient.invalidateQueries({ queryKey: ['zongren', 'sessions'] })
@@ -187,7 +184,9 @@ export function SessionsPage() {
             </Tag>
           ) : (
             <Tag color="default" style={{ margin: 0 }}>
-              {rec.revokedReason ? `${t('stateRevoked')} (${rec.revokedReason})` : t('stateRevoked')}
+              {rec.revokedReason
+                ? `${t('stateRevoked')} (${rec.revokedReason})`
+                : t('stateRevoked')}
             </Tag>
           ),
       },
@@ -197,7 +196,9 @@ export function SessionsPage() {
         key: 'lastActiveAt',
         fieldType: 'datetime',
         width: 175,
-        render: (val: string) => <WorkspaceEllipsisText value={formatUtc(val, locale)} mono />,
+        render: (val: string) => (
+          <WorkspaceEllipsisText value={formatUtcTimestamp(val, locale)} mono />
+        ),
       },
       {
         title: t('colLoginAt'),
@@ -205,7 +206,9 @@ export function SessionsPage() {
         key: 'loginAt',
         fieldType: 'datetime',
         width: 175,
-        render: (val: string) => <WorkspaceEllipsisText value={formatUtc(val, locale)} mono />,
+        render: (val: string) => (
+          <WorkspaceEllipsisText value={formatUtcTimestamp(val, locale)} mono />
+        ),
       },
       {
         title: tCommon('actions'),
@@ -345,8 +348,8 @@ export function SessionsPage() {
         footer={
           <span>
             {tCommon('totalPrefix')}{' '}
-            <strong>{filteredSessions.length.toLocaleString(locale)}</strong> {tCommon('itemsUnit')} ·{' '}
-            {t('summaryOnline')}{' '}
+            <strong>{filteredSessions.length.toLocaleString(locale)}</strong>{' '}
+            {tCommon('itemsUnit')} · {t('summaryOnline')}{' '}
             <strong style={{ color: '#16a34a' }}>{onlineCount.toLocaleString(locale)}</strong>
           </span>
         }

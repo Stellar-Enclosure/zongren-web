@@ -2,7 +2,9 @@ import { PlusOutlined } from '@ant-design/icons'
 import {
   DEFAULT_WORKSPACE_PAGE_SIZE,
   DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
+  usePlatformLocale,
   useT,
+  useTianquanSession,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceOverflowTags,
@@ -22,15 +24,15 @@ import {
   Tag,
 } from 'antd'
 import { useCallback, useMemo, useState } from 'react'
+import { ZONGREN_ACTION_CODES } from '../../permissions/codes'
+import { formatUtcTimestamp } from '../shared/format'
 import {
-  createAdminClientApp,
-  fetchAdminClientApps,
-  updateAdminClientApp,
+  createZongrenClientApp,
+  fetchZongrenClientApps,
+  updateZongrenClientApp,
   type ClientAppDto,
   type SaveClientAppPayload,
-} from '../api/zongrenApi'
-import { useAuth } from '../auth/AuthContext'
-import { useZongrenLocale } from '../i18n/locale'
+} from './api'
 
 const CHANNEL_OPTIONS = [
   { label: 'desktop', value: 'desktop' },
@@ -38,18 +40,12 @@ const CHANNEL_OPTIONS = [
   { label: 'mobile', value: 'mobile' },
 ] as const
 
-function formatUtcTimestamp(iso: string | null | undefined, locale: string): string {
-  if (!iso) return '—'
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString(locale)
-}
-
 export function ClientAppsPage() {
   const tCommon = useT('common')
   const t = useT('zongren.clients')
-  const { locale, isEn } = useZongrenLocale()
-  const { canWriteClientApp } = useAuth()
+  const { locale, isEn } = usePlatformLocale()
+  const { allowsAction } = useTianquanSession()
+  const canWriteClientApp = allowsAction(ZONGREN_ACTION_CODES.clientWrite)
   const { message } = AntdApp.useApp()
   const queryClient = useQueryClient()
 
@@ -66,12 +62,12 @@ export function ClientAppsPage() {
 
   const appsQuery = useQuery({
     queryKey: ['zongren', 'client-apps', locale],
-    queryFn: ({ signal }) => fetchAdminClientApps(signal),
+    queryFn: ({ signal }) => fetchZongrenClientApps(signal),
   })
 
   const saveMutation = useMutation({
     mutationFn: (payload: SaveClientAppPayload) =>
-      editingApp ? updateAdminClientApp(editingApp.id, payload) : createAdminClientApp(payload),
+      editingApp ? updateZongrenClientApp(editingApp.id, payload) : createZongrenClientApp(payload),
     onSuccess: () => {
       void message.success(t('saveSuccess'))
       setModalOpen(false)
@@ -143,7 +139,8 @@ export function ClientAppsPage() {
         if (!channels.includes(channelFilter)) return false
       }
       if (needle) {
-        const hay = `${app.appCode} ${app.clientId} ${app.appNameZh} ${app.appNameEn}`.toLowerCase()
+        const hay =
+          `${app.appCode} ${app.clientId} ${app.appNameZh} ${app.appNameEn}`.toLowerCase()
         if (!hay.includes(needle)) return false
       }
       return true
@@ -466,7 +463,11 @@ export function ClientAppsPage() {
           <Form.Item name="appNameEn" label={t('fieldNameEn')} rules={[{ required: true }]}>
             <Input placeholder="Smart Reader AI PDF Research Reader" />
           </Form.Item>
-          <Form.Item name="redirectUris" label={t('fieldRedirectUris')} rules={[{ required: true }]}>
+          <Form.Item
+            name="redirectUris"
+            label={t('fieldRedirectUris')}
+            rules={[{ required: true }]}
+          >
             <Input.TextArea
               rows={2}
               placeholder="http://127.0.0.1,http://localhost,smartreader://auth/callback"

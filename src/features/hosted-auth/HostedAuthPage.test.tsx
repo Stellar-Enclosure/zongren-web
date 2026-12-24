@@ -1,21 +1,23 @@
-import { I18nProvider } from '@stellar-enclosure/stellar-enclosure-web-shared'
-import { App as AntdApp } from 'antd'
+import {
+  I18nProvider,
+  TIANQUAN_TOKEN_KEY,
+  TIANSHU_LOCALE_STORAGE_KEY,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { App as AntdApp } from 'antd'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  bootstrapZongrenI18n,
-  LOCALE_STORAGE_KEY,
-  resetRemoteBundleCacheForTests,
-} from '../i18n/locale'
+import { zongrenI18n } from '../../i18n'
 import { HostedAuthPage } from './HostedAuthPage'
 
 describe('HostedAuthPage', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     window.localStorage.clear()
-    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'zh-CN')
-    resetRemoteBundleCacheForTests()
-    bootstrapZongrenI18n()
+    window.localStorage.setItem(TIANSHU_LOCALE_STORAGE_KEY, 'zh-CN')
+    // Even if a staff token exists in storage, public C-end auth endpoints MUST NOT send it!
+    window.localStorage.setItem(TIANQUAN_TOKEN_KEY, 'staff-token-must-not-leak')
+    zongrenI18n.resetForTest()
+    await zongrenI18n.ensureInitialized()
   })
 
   afterEach(() => {
@@ -23,13 +25,17 @@ describe('HostedAuthPage', () => {
     vi.unstubAllGlobals()
   })
 
-  it('completes OAuth 2.1 PKCE authorize flow via SMS OTP and redirects with code + state', async () => {
+  it('completes OAuth 2.1 PKCE authorize flow via SMS OTP without leaking staff auth headers and redirects with code + state', async () => {
     const redirected: string[] = []
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      const headers = new Headers(init?.headers)
+      const body =
+        typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : {}
 
       if (url.includes('/api/v1/zongren/app/auth/client-meta')) {
+        expect(headers.get('Authorization')).toBeNull()
         return new Response(
           JSON.stringify({
             success: true,
@@ -48,6 +54,7 @@ describe('HostedAuthPage', () => {
         )
       }
       if (url.includes('/api/v1/zongren/app/auth/send-otp')) {
+        expect(headers.get('Authorization')).toBeNull()
         expect(body.channel).toBe('SMS')
         expect(body.phone).toBe('13800138001')
         return new Response(
@@ -71,6 +78,7 @@ describe('HostedAuthPage', () => {
         )
       }
       if (url.includes('/api/v1/zongren/app/auth/login-otp')) {
+        expect(headers.get('Authorization')).toBeNull()
         expect(body.phone).toBe('13800138001')
         expect(body.otpCode).toBe('654321')
         return new Response(
@@ -109,7 +117,6 @@ describe('HostedAuthPage', () => {
         )
       }
       if (url.includes('/oauth2/authorize')) {
-        const headers = new Headers(init?.headers)
         expect(headers.get('Authorization')).toBe('Bearer cust-jwt-token')
         expect(body.clientId).toBe('smart-reader-desktop')
         expect(body.codeChallenge).toBe('pkce-challenge-xyz')

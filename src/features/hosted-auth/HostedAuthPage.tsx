@@ -4,7 +4,11 @@ import {
   MobileOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
-import { useT } from '@stellar-enclosure/stellar-enclosure-web-shared'
+import {
+  normalizePlatformLocale,
+  usePlatformLocale,
+  useT,
+} from '@stellar-enclosure/stellar-enclosure-web-shared'
 import {
   Alert,
   App as AntdApp,
@@ -22,6 +26,7 @@ import {
 } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { zongrenI18n } from '../../i18n'
 import {
   authorizePkceCode,
   fetchPublicClientMeta,
@@ -32,8 +37,7 @@ import {
   sendPublicOtp,
   type PublicAuthTokenResponse,
   type PublicClientMetaDto,
-} from '../api/publicAuthApi'
-import { switchZongrenLocale, useZongrenLocale } from '../i18n/locale'
+} from './publicAuthApi'
 
 export type HostedAuthMode = 'authorize' | 'login' | 'register' | 'reset'
 type LoginMethod = 'emailOtp' | 'smsOtp' | 'password'
@@ -52,8 +56,7 @@ function getOrCreateBrowserDeviceId(): string {
     const created = `web-${Math.random().toString(36).slice(2, 10)}`
     window.localStorage.setItem(storageKey, created)
     return created
-  } catch (err) {
-    void err
+  } catch {
     return 'web-browser'
   }
 }
@@ -67,7 +70,7 @@ function buildCallbackUrl(redirectUri: string, code: string, state?: string | nu
 
 export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
   const t = useT('zongren.auth')
-  const { isEn, locale } = useZongrenLocale()
+  const { isEn, locale, toggleLocale } = usePlatformLocale()
   const { message } = AntdApp.useApp()
   const [searchParams] = useSearchParams()
 
@@ -99,8 +102,8 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
 
   useEffect(() => {
     const requestedLocale = searchParams.get('locale')
-    if (requestedLocale && requestedLocale !== locale) {
-      void switchZongrenLocale(requestedLocale, false)
+    if (requestedLocale && normalizePlatformLocale(requestedLocale) !== locale) {
+      void zongrenI18n.setLocale(requestedLocale)
     }
   }, [locale, searchParams])
 
@@ -268,7 +271,13 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
     return (
       <div
         data-testid="zongren-hosted-auth"
-        style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: '#f5f7fa' }}
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          background: '#f5f7fa',
+        }}
       >
         <Result status="warning" title={t('invalidAuthorizeParams')} />
       </div>
@@ -279,7 +288,13 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
     return (
       <div
         data-testid="zongren-hosted-auth-done"
-        style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: '#f5f7fa' }}
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          background: '#f5f7fa',
+        }}
       >
         <Card style={{ width: '100%', maxWidth: 440 }}>
           <Result
@@ -300,7 +315,13 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
     return (
       <div
         data-testid="zongren-hosted-auth-reset-done"
-        style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24, background: '#f5f7fa' }}
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          padding: 24,
+          background: '#f5f7fa',
+        }}
       >
         <Card style={{ width: '100%', maxWidth: 440 }}>
           <Result
@@ -343,11 +364,7 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
           </Space>
         }
         extra={
-          <Button
-            type="text"
-            size="small"
-            onClick={() => void switchZongrenLocale(isEn ? 'zh-CN' : 'en-US', true)}
-          >
+          <Button type="text" size="small" onClick={toggleLocale}>
             {isEn ? '中文' : 'EN'}
           </Button>
         }

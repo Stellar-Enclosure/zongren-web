@@ -1,7 +1,9 @@
 import {
   DEFAULT_WORKSPACE_PAGE_SIZE,
   DEFAULT_WORKSPACE_PAGE_SIZE_OPTIONS,
+  usePlatformLocale,
   useT,
+  useTianquanSession,
   WorkspaceEllipsisText,
   WorkspaceList,
   WorkspaceTable,
@@ -22,30 +24,25 @@ import {
   Typography,
 } from 'antd'
 import { useMemo, useState } from 'react'
+import { ZONGREN_ACTION_CODES } from '../../permissions/codes'
+import { revokeZongrenSession } from '../sessions/api'
+import { formatUtcTimestamp } from '../shared/format'
 import {
-  fetchAdminCustomerDetail,
-  fetchAdminCustomers,
-  revokeAdminSession,
-  updateAdminCustomerStatus,
+  fetchZongrenCustomerDetail,
+  fetchZongrenCustomers,
+  updateZongrenCustomerStatus,
   type CustomerDeviceDto,
   type CustomerIdentityDto,
   type CustomerProfileDto,
-} from '../api/zongrenApi'
-import { useAuth } from '../auth/AuthContext'
-import { useZongrenLocale } from '../i18n/locale'
-
-function formatUtcTimestamp(iso: string | null | undefined, locale: string): string {
-  if (!iso) return '—'
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return date.toLocaleString(locale)
-}
+} from './api'
 
 export function CustomersPage() {
   const tCommon = useT('common')
   const t = useT('zongren.customers')
-  const { locale, isEn } = useZongrenLocale()
-  const { canManageCustomerStatus, canRevokeSession } = useAuth()
+  const { locale, isEn } = usePlatformLocale()
+  const { allowsAction } = useTianquanSession()
+  const canManageCustomerStatus = allowsAction(ZONGREN_ACTION_CODES.customerStatus)
+  const canRevokeSession = allowsAction(ZONGREN_ACTION_CODES.sessionRevoke)
   const { message } = AntdApp.useApp()
   const queryClient = useQueryClient()
 
@@ -62,9 +59,19 @@ export function CustomersPage() {
   const eduBool = eduFilter === 'EDU' ? true : eduFilter === 'STANDARD' ? false : undefined
 
   const listQuery = useQuery({
-    queryKey: ['zongren', 'customers', locale, keyword, statusFilter, eduFilter, appCode, pageNo, pageSize],
+    queryKey: [
+      'zongren',
+      'customers',
+      locale,
+      keyword,
+      statusFilter,
+      eduFilter,
+      appCode,
+      pageNo,
+      pageSize,
+    ],
     queryFn: ({ signal }) =>
-      fetchAdminCustomers(
+      fetchZongrenCustomers(
         {
           keyword,
           status: statusFilter || undefined,
@@ -79,15 +86,22 @@ export function CustomersPage() {
 
   const detailQuery = useQuery({
     queryKey: ['zongren', 'customer-detail', locale, selectedCustomerId],
-    queryFn: ({ signal }) => fetchAdminCustomerDetail(selectedCustomerId!, signal),
+    queryFn: ({ signal }) => fetchZongrenCustomerDetail(selectedCustomerId!, signal),
     enabled: selectedCustomerId !== null,
   })
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, nextStatus }: { readonly id: number; readonly nextStatus: 'ACTIVE' | 'SUSPENDED' }) =>
-      updateAdminCustomerStatus(id, nextStatus),
+    mutationFn: ({
+      id,
+      nextStatus,
+    }: {
+      readonly id: number
+      readonly nextStatus: 'ACTIVE' | 'SUSPENDED'
+    }) => updateZongrenCustomerStatus(id, nextStatus),
     onSuccess: (_res, vars) => {
-      void message.success(vars.nextStatus === 'SUSPENDED' ? t('freezeSuccess') : t('unfreezeSuccess'))
+      void message.success(
+        vars.nextStatus === 'SUSPENDED' ? t('freezeSuccess') : t('unfreezeSuccess'),
+      )
       void queryClient.invalidateQueries({ queryKey: ['zongren', 'customers'] })
       void queryClient.invalidateQueries({ queryKey: ['zongren', 'customer-detail'] })
       void queryClient.invalidateQueries({ queryKey: ['zongren', 'overview'] })
@@ -99,7 +113,7 @@ export function CustomersPage() {
   })
 
   const kickDeviceMutation = useMutation({
-    mutationFn: (sessionId: string) => revokeAdminSession(sessionId),
+    mutationFn: (sessionId: string) => revokeZongrenSession(sessionId),
     onSuccess: () => {
       void message.success(t('deviceKicked'))
       void queryClient.invalidateQueries({ queryKey: ['zongren', 'customer-detail'] })
@@ -277,7 +291,15 @@ export function CustomersPage() {
         },
       },
     ],
-    [canManageCustomerStatus, eduFilterOptions, locale, statusFilterOptions, statusMutation, t, tCommon],
+    [
+      canManageCustomerStatus,
+      eduFilterOptions,
+      locale,
+      statusFilterOptions,
+      statusMutation,
+      t,
+      tCommon,
+    ],
   )
 
   const handleSearch = () => {
