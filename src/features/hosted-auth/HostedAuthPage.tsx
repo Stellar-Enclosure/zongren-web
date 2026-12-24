@@ -28,15 +28,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { zongrenI18n } from '../../i18n'
 import {
-  authorizePkceCode,
   fetchPublicClientMeta,
   loginPublicOtp,
   loginPublicPassword,
   registerPublicAccount,
   resetPublicPassword,
   sendPublicOtp,
-  type PublicAuthTokenResponse,
   type PublicClientMetaDto,
+  type PublicCustomerAuthResponse,
 } from './publicAuthApi'
 
 export type HostedAuthMode = 'authorize' | 'login' | 'register' | 'reset'
@@ -46,6 +45,153 @@ type ContactChannel = 'EMAIL' | 'SMS'
 export interface HostedAuthPageProps {
   readonly mode: HostedAuthMode
   readonly onRedirect?: (targetUrl: string) => void
+}
+
+const TIANQUAN_OAUTH2_AUTHORIZE_PATH = '/tianquan/oauth2/authorize'
+const INTERNAL_PARSE_ORIGIN = 'https://stellar.internal'
+
+function hasUnsafeRedirectChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f || value[i] === '\\') {
+      return true
+    }
+  }
+  return false
+}
+
+export interface ResolvedOAuth2AuthorizeContext {
+  readonly targetAuthorizeUrl: string | null
+  readonly hasInvalidAuthorizeRedirect: boolean
+  readonly clientId: string
+  readonly channel: string
+  readonly deviceId: string
+  readonly requestedLocale: string
+  readonly appCodeParam: string
+}
+
+export function resolveOAuth2AuthorizeContext(
+  searchParams: URLSearchParams,
+): ResolvedOAuth2AuthorizeContext {
+  const rawOauth2Authorize = searchParams.get('oauth2_authorize')
+  if (rawOauth2Authorize !== null && rawOauth2Authorize.trim() !== '') {
+    const trimmed = rawOauth2Authorize.trim()
+    const boundaryChar = trimmed[TIANQUAN_OAUTH2_AUTHORIZE_PATH.length]
+    if (
+      hasUnsafeRedirectChars(trimmed) ||
+      !trimmed.startsWith(TIANQUAN_OAUTH2_AUTHORIZE_PATH) ||
+      (boundaryChar !== undefined && boundaryChar !== '?')
+    ) {
+      return {
+        targetAuthorizeUrl: null,
+        hasInvalidAuthorizeRedirect: true,
+        clientId: '',
+        channel: 'web',
+        deviceId: '',
+        requestedLocale: '',
+        appCodeParam: '',
+      }
+    }
+
+    let parsed: URL
+    try {
+      parsed = new URL(trimmed, INTERNAL_PARSE_ORIGIN)
+    } catch {
+      return {
+        targetAuthorizeUrl: null,
+        hasInvalidAuthorizeRedirect: true,
+        clientId: '',
+        channel: 'web',
+        deviceId: '',
+        requestedLocale: '',
+        appCodeParam: '',
+      }
+    }
+
+    if (
+      parsed.origin !== INTERNAL_PARSE_ORIGIN ||
+      parsed.pathname !== TIANQUAN_OAUTH2_AUTHORIZE_PATH
+    ) {
+      return {
+        targetAuthorizeUrl: null,
+        hasInvalidAuthorizeRedirect: true,
+        clientId: '',
+        channel: 'web',
+        deviceId: '',
+        requestedLocale: '',
+        appCodeParam: '',
+      }
+    }
+
+    const embeddedParams = parsed.searchParams
+    const clientId =
+      searchParams.get('client_id')?.trim() || embeddedParams.get('client_id')?.trim() || ''
+    const channel =
+      searchParams.get('channel')?.trim() || embeddedParams.get('channel')?.trim() || 'web'
+    const deviceId =
+      searchParams.get('device_id')?.trim() || embeddedParams.get('device_id')?.trim() || ''
+    const requestedLocale =
+      searchParams.get('locale')?.trim() || embeddedParams.get('locale')?.trim() || ''
+    const appCodeParam =
+      searchParams.get('app_code')?.trim() ||
+      searchParams.get('appCode')?.trim() ||
+      embeddedParams.get('app_code')?.trim() ||
+      embeddedParams.get('appCode')?.trim() ||
+      ''
+
+    return {
+      targetAuthorizeUrl: clientId ? `${parsed.pathname}${parsed.search}` : null,
+      hasInvalidAuthorizeRedirect: false,
+      clientId,
+      channel,
+      deviceId,
+      requestedLocale,
+      appCodeParam,
+    }
+  }
+
+  const clientId = searchParams.get('client_id')?.trim() ?? ''
+  const redirectUri = searchParams.get('redirect_uri')?.trim() ?? ''
+  const codeChallenge = searchParams.get('code_challenge')?.trim() ?? ''
+  const channel = searchParams.get('channel')?.trim() || 'web'
+  const deviceId = searchParams.get('device_id')?.trim() ?? ''
+  const requestedLocale = searchParams.get('locale')?.trim() ?? ''
+  const appCodeParam =
+    searchParams.get('app_code')?.trim() || searchParams.get('appCode')?.trim() || ''
+
+  if (clientId && redirectUri && codeChallenge) {
+    const params = new URLSearchParams()
+    searchParams.forEach((value, key) => {
+      if (key !== 'oauth2_authorize' && value.trim() !== '') {
+        params.append(key, value)
+      }
+    })
+    if (!params.get('response_type')?.trim()) {
+      params.set('response_type', 'code')
+    }
+    if (!params.get('code_challenge_method')?.trim()) {
+      params.set('code_challenge_method', 'S256')
+    }
+    return {
+      targetAuthorizeUrl: `${TIANQUAN_OAUTH2_AUTHORIZE_PATH}?${params.toString()}`,
+      hasInvalidAuthorizeRedirect: false,
+      clientId,
+      channel,
+      deviceId,
+      requestedLocale,
+      appCodeParam,
+    }
+  }
+
+  return {
+    targetAuthorizeUrl: null,
+    hasInvalidAuthorizeRedirect: false,
+    clientId,
+    channel,
+    deviceId,
+    requestedLocale,
+    appCodeParam,
+  }
 }
 
 function getOrCreateBrowserDeviceId(): string {
@@ -61,11 +207,10 @@ function getOrCreateBrowserDeviceId(): string {
   }
 }
 
-function buildCallbackUrl(redirectUri: string, code: string, state?: string | null): string {
-  const sep = redirectUri.includes('?') ? '&' : '?'
-  const params = new URLSearchParams({ code })
-  if (state) params.set('state', state)
-  return `${redirectUri}${sep}${params.toString()}`
+function defaultViewForMode(mode: HostedAuthMode): 'login' | 'register' | 'reset' {
+  if (mode === 'register') return 'register'
+  if (mode === 'reset') return 'reset'
+  return 'login'
 }
 
 export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
@@ -74,54 +219,77 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
   const { message } = AntdApp.useApp()
   const [searchParams] = useSearchParams()
 
-  const clientId = searchParams.get('client_id') ?? ''
-  const redirectUri = searchParams.get('redirect_uri') ?? ''
-  const codeChallenge = searchParams.get('code_challenge') ?? ''
-  const codeChallengeMethod = searchParams.get('code_challenge_method') ?? 'S256'
-  const state = searchParams.get('state') ?? ''
-  const scope = searchParams.get('scope') ?? 'openid profile email phone'
-  const channelParam = searchParams.get('channel') ?? 'web'
-  const deviceIdParam = searchParams.get('device_id') ?? ''
-  const isPkceFlow = mode === 'authorize' && Boolean(clientId && redirectUri && codeChallenge)
-
-  const [view, setView] = useState<'login' | 'register' | 'reset'>(
-    mode === 'register' ? 'register' : mode === 'reset' ? 'reset' : 'login',
+  const authzContext = useMemo(
+    () => resolveOAuth2AuthorizeContext(searchParams),
+    [searchParams],
   )
+  const {
+    targetAuthorizeUrl,
+    hasInvalidAuthorizeRedirect,
+    clientId,
+    channel: channelParam,
+    deviceId: deviceIdParam,
+    requestedLocale,
+    appCodeParam,
+  } = authzContext
+
+  const [viewState, setViewState] = useState<{
+    readonly mode: HostedAuthMode
+    readonly view: 'login' | 'register' | 'reset'
+  }>({ mode, view: defaultViewForMode(mode) })
+  const view = viewState.mode === mode ? viewState.view : defaultViewForMode(mode)
+
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('emailOtp')
   const [contactChannel, setContactChannel] = useState<ContactChannel>('EMAIL')
-  const [clientMeta, setClientMeta] = useState<PublicClientMetaDto | null>(null)
-  const [clientError, setClientError] = useState<string>('')
+  const [fetchedClientState, setFetchedClientState] = useState<{
+    readonly clientId: string
+    readonly meta: PublicClientMetaDto | null
+    readonly error: string
+  } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [sendingOtp, setSendingOtp] = useState(false)
   const [cooldown, setCooldown] = useState(0)
   const [otpHint, setOtpHint] = useState<string>('')
-  const [completedAuth, setCompletedAuth] = useState<PublicAuthTokenResponse | null>(null)
+  const [completedAuth, setCompletedAuth] = useState<PublicCustomerAuthResponse | null>(null)
   const [resetDone, setResetDone] = useState(false)
   const [errorBanner, setErrorBanner] = useState<string>('')
   const [form] = Form.useForm<Record<string, string>>()
 
+  const activeClientId = hasInvalidAuthorizeRedirect ? '' : clientId
+  const clientMeta =
+    activeClientId && fetchedClientState?.clientId === activeClientId
+      ? fetchedClientState.meta
+      : null
+  const clientError =
+    activeClientId && fetchedClientState?.clientId === activeClientId
+      ? fetchedClientState.error
+      : ''
+
   useEffect(() => {
-    const requestedLocale = searchParams.get('locale')
     if (requestedLocale && normalizePlatformLocale(requestedLocale) !== locale) {
       void zongrenI18n.setLocale(requestedLocale)
     }
-  }, [locale, searchParams])
+  }, [locale, requestedLocale])
 
   useEffect(() => {
-    if (!clientId) return
+    if (!activeClientId) {
+      return
+    }
     const controller = new AbortController()
-    fetchPublicClientMeta(clientId, controller.signal)
+    fetchPublicClientMeta(activeClientId, controller.signal)
       .then((meta) => {
-        setClientMeta(meta)
-        setClientError('')
+        setFetchedClientState({ clientId: activeClientId, meta, error: '' })
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
-        setClientMeta(null)
-        setClientError(err instanceof Error ? err.message : t('invalidClient'))
+        setFetchedClientState({
+          clientId: activeClientId,
+          meta: null,
+          error: err instanceof Error ? err.message : t('invalidClient'),
+        })
       })
     return () => controller.abort()
-  }, [clientId, t])
+  }, [activeClientId, t])
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -131,7 +299,7 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
     return () => window.clearInterval(timer)
   }, [cooldown])
 
-  const appCode = clientMeta?.appCode ?? 'smart-reader'
+  const appCode = clientMeta?.appCode || appCodeParam || undefined
   const appDisplayName = useMemo(() => {
     if (!clientMeta) return ''
     return isEn ? clientMeta.appNameEn || clientMeta.appNameZh : clientMeta.appNameZh
@@ -177,24 +345,9 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
     }
   }
 
-  const finishAuthSuccess = async (authResp: PublicAuthTokenResponse) => {
-    if (isPkceFlow) {
-      const authz = await authorizePkceCode(authResp.accessToken, {
-        clientId,
-        redirectUri,
-        codeChallenge,
-        codeChallengeMethod,
-        state: state || undefined,
-        scope,
-        channel: channelParam,
-        deviceId: deviceIdParam || getOrCreateBrowserDeviceId(),
-      })
-      const targetUrl = buildCallbackUrl(authz.redirectUri, authz.code, authz.state)
-      if (onRedirect) {
-        onRedirect(targetUrl)
-      } else {
-        window.location.assign(targetUrl)
-      }
+  const finishAuthSuccess = (authResp: PublicCustomerAuthResponse) => {
+    if (targetAuthorizeUrl) {
+      ;(onRedirect ?? ((url: string) => window.location.assign(url)))(targetAuthorizeUrl)
       return
     }
     setCompletedAuth(authResp)
@@ -229,7 +382,7 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
           deviceId,
           locale,
         })
-        await finishAuthSuccess(res)
+        finishAuthSuccess(res)
         return
       }
       if (loginMethod === 'password') {
@@ -240,7 +393,7 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
           channel: channelParam,
           deviceId,
         })
-        await finishAuthSuccess(res)
+        finishAuthSuccess(res)
         return
       }
       const res = await loginPublicOtp({
@@ -251,7 +404,7 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
         channel: channelParam,
         deviceId,
       })
-      await finishAuthSuccess(res)
+      finishAuthSuccess(res)
     } catch (err: unknown) {
       setErrorBanner(err instanceof Error ? err.message : t('requestFailed'))
     } finally {
@@ -260,14 +413,14 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
   }
 
   const switchView = (nextView: 'login' | 'register' | 'reset') => {
-    setView(nextView)
+    setViewState({ mode, view: nextView })
     setErrorBanner('')
     setOtpHint('')
     setResetDone(false)
     form.resetFields(['otpCode', 'password', 'newPassword'])
   }
 
-  if (mode === 'authorize' && (!clientId || !redirectUri || !codeChallenge)) {
+  if (hasInvalidAuthorizeRedirect || (mode === 'authorize' && !targetAuthorizeUrl)) {
     return (
       <div
         data-testid="zongren-hosted-auth"
@@ -279,12 +432,21 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
           background: '#f5f7fa',
         }}
       >
-        <Result status="warning" title={t('invalidAuthorizeParams')} />
+        <Result
+          status="warning"
+          title={t(
+            hasInvalidAuthorizeRedirect ? 'invalidAuthorizeRedirect' : 'invalidAuthorizeParams',
+          )}
+        />
       </div>
     )
   }
 
   if (completedAuth) {
+    const primaryName = completedAuth.nickname?.trim() ?? ''
+    const contactText = completedAuth.email?.trim() || completedAuth.phone?.trim() || ''
+    const showDistinctContact = Boolean(contactText && contactText !== primaryName)
+
     return (
       <div
         data-testid="zongren-hosted-auth-done"
@@ -301,9 +463,17 @@ export function HostedAuthPage({ mode, onRedirect }: HostedAuthPageProps) {
             status="success"
             title={t('signedInTitle')}
             subTitle={
-              completedAuth.customer.email ||
-              completedAuth.customer.phoneE164 ||
-              completedAuth.customer.nickname
+              <Space orientation="vertical" size={6} align="center">
+                {primaryName ? <Typography.Text strong>{primaryName}</Typography.Text> : null}
+                {showDistinctContact || !primaryName ? (
+                  <Typography.Text type="secondary">{contactText}</Typography.Text>
+                ) : null}
+                {completedAuth.eduVerified ? (
+                  <Tag color="purple" data-testid="hosted-auth-edu-badge" style={{ margin: 0 }}>
+                    {t('eduVerifiedBadge')}
+                  </Tag>
+                ) : null}
+              </Space>
             }
           />
         </Card>
