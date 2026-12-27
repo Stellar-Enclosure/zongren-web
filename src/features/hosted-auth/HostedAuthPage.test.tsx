@@ -1,6 +1,5 @@
 import {
   I18nProvider,
-  TIANQUAN_TOKEN_KEY,
   TIANSHU_LOCALE_STORAGE_KEY,
   type StellarWindowRuntimeConfig,
 } from '@stellar-enclosure/stellar-enclosure-web-shared'
@@ -62,8 +61,7 @@ describe('HostedAuthPage (Tianquan OAuth 2.1 PKCE redirect flow)', () => {
   beforeEach(async () => {
     window.localStorage.clear()
     window.localStorage.setItem(TIANSHU_LOCALE_STORAGE_KEY, 'zh-CN')
-    // Even if a staff token and Zongren runtime apiBaseUrl exist, ToC auth MUST target /tianquan/oauth2/customer without leaking staff credentials!
-    window.localStorage.setItem(TIANQUAN_TOKEN_KEY, 'staff-token-must-not-leak')
+    // Even when Zongren runtime apiBaseUrl is configured for staff BFF, ToC auth MUST target /tianquan/oauth2/customer directly!
     ;(window as TestWindowWithConfig).__STELLAR_CONFIG__ = { apiBaseUrl: '/zongren/' }
     zongrenI18n.resetForTest()
     await zongrenI18n.ensureInitialized()

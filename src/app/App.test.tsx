@@ -55,6 +55,8 @@ interface RecordedCall {
   readonly url: string
   readonly method: string
   readonly acceptLanguage: string | null
+  readonly csrfHeader: string | null
+  readonly credentials?: RequestCredentials
   readonly body: unknown
 }
 
@@ -65,8 +67,16 @@ function createFetchMock(recorded: RecordedCall[]) {
     const method = (init?.method ?? 'GET').toUpperCase()
     const headers = new Headers(init?.headers)
     const acceptLanguage = headers.get('Accept-Language')
+    const csrfHeader = headers.get('X-CSRF')
     const rawBody: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-    recorded.push({ url, method, acceptLanguage, body: rawBody })
+    recorded.push({
+      url,
+      method,
+      acceptLanguage,
+      csrfHeader,
+      credentials: init?.credentials,
+      body: rawBody,
+    })
 
     const jsonResp = (data: unknown) =>
       new Response(JSON.stringify({ success: true, code: 200, message: 'OK', data }), {
@@ -74,7 +84,7 @@ function createFetchMock(recorded: RecordedCall[]) {
         headers: { 'Content-Type': 'application/json' },
       })
 
-    if (url.includes('/tianquan/api/v1/tianquan/me/permissions')) {
+    if (url.endsWith('/bff/auth/me')) {
       return jsonResp({
         tenantId: 1,
         tenantCode: 'control',
@@ -361,8 +371,25 @@ describe('Zongren Unified Console Shell, Hosted Auth Public Routes, and Admin Wo
   })
 
   it('renders public HostedAuthPage routes (/auth/login, /auth/authorize) outside admin auth guard', async () => {
-    // Force unauthenticated staff state (embedded flag disables localDevFallbackProfile)
+    // Force unauthenticated staff state (embedded flag disables localDevFallbackProfile + /bff/auth/me returns 401)
     ;(window as TestWujieWindow).__POWERED_BY_WUJIE__ = true
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        if (url.endsWith('/bff/auth/me')) {
+          return new Response('', { status: 401 })
+        }
+        return new Response(
+          JSON.stringify({
+            success: true,
+            code: 200,
+            data: { locale: 'zh-CN', defaultLocale: 'zh-CN', pages: {}, elements: {} },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        )
+      }),
+    )
     renderZongrenApp('/zongren/auth/login')
 
     expect(await screen.findByTestId('zongren-hosted-auth')).toBeInTheDocument()
@@ -453,8 +480,6 @@ describe('Zongren Unified Console Shell, Hosted Auth Public Routes, and Admin Wo
     }
 
     ;(window as TestWujieWindow).__STELLAR_TIANQUAN_AUTH__ = {
-      getAccessToken: () => 'portal-bridge-jwt-token',
-      ensureFreshAccessToken: async () => 'portal-bridge-jwt-token',
       getTenantCode: () => 'control',
     }
     ;(window as TestWujieWindow).$wujie = {
@@ -584,6 +609,14 @@ describe('Zongren Unified Console Shell, Hosted Auth Public Routes, and Admin Wo
 
     const overview = await fetchZongrenOverview(14)
     expect(overview.totalCustomers).toBe(128)
+    expect(
+      recordedCalls.some(
+        (c) =>
+          c.url.includes('/api/v1/zongren/admin/overview') &&
+          c.csrfHeader === '1' &&
+          c.credentials === 'same-origin',
+      ),
+    ).toBe(true)
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })))
     await expect(zongrenApiClient.get('/client-apps')).rejects.toBeInstanceOf(StellarApiError)
